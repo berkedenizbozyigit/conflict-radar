@@ -4,7 +4,17 @@
 # touch opposite ends of package.json (clean merge).
 set -euo pipefail
 
-DEMO=/tmp/radar-demo   # fixed on purpose: this path is rm -rf'd
+# Usage: make_fixture.sh [target-dir]   (default /tmp/radar-demo; it is rm -rf'd)
+DEMO="${1:-/tmp/radar-demo}"
+case "$DEMO" in
+  /|/*/..|*/../*) echo "refusing unsafe target: $DEMO" >&2; exit 64 ;;
+  /*) ;;
+  *) echo "target must be an absolute path: $DEMO" >&2; exit 64 ;;
+esac
+# Only wipe an empty dir or an earlier fixture (has .worktrees), never arbitrary data.
+if [ -d "$DEMO" ] && [ -n "$(ls -A "$DEMO")" ] && [ ! -d "$DEMO/.worktrees" ]; then
+  echo "refusing to wipe non-fixture dir: $DEMO" >&2; exit 64
+fi
 WT="$DEMO/.worktrees"
 
 # Fixed identity so the fixture does not depend on the user's git config.
@@ -68,7 +78,7 @@ git worktree add -q -b agent/auth "$WT/auth" main
 (
   cd "$WT/auth"
   rewrite_routes src/routes.ts auth
-  sed -i '' 's/"version": "0.1.0"/"version": "0.2.0-auth"/' package.json   # top
+  sed -i.bak 's/"version": "0.1.0"/"version": "0.2.0-auth"/' package.json && rm package.json.bak   # top; .bak form works on BSD and GNU sed
   git commit -qam "auth: new login routes, bump version"
 )
 
@@ -76,7 +86,7 @@ git worktree add -q -b agent/export "$WT/export" main
 (
   cd "$WT/export"
   rewrite_routes src/routes.ts export
-  sed -i '' 's/"license": "MIT"/"license": "Apache-2.0"/' package.json     # bottom
+  sed -i.bak 's/"license": "MIT"/"license": "Apache-2.0"/' package.json && rm package.json.bak   # bottom
   git commit -qam "export: CSV export routes, relicense"
 )
 

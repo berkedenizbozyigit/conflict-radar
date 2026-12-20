@@ -1,0 +1,43 @@
+import argparse
+import json
+import sys
+
+from radar import __version__
+from radar.report import render_table, to_dict
+from radar.scan import ScanError, scan
+
+EXIT_USAGE = 64  # 2 already means "unknown", so argparse's default usage code is remapped
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_USAGE, f"{self.prog}: error: {message}\n")
+
+
+def main(argv=None) -> int:
+    p = _Parser(
+        prog="radar",
+        description="Pre-merge conflict radar for parallel git worktrees. Read-only.",
+        epilog="exit codes: 0 no conflict, 1 conflict, 2 unknown (unreadable source), 64 usage/setup error",
+    )
+    p.add_argument("--repo", default=".", help="any worktree of the repository (default: .)")
+    p.add_argument("--base", default="main", help="branch the worktrees will merge into (default: main)")
+    p.add_argument("--json", action="store_true", help="print the JSON report (schema_version 1)")
+    p.add_argument("--version", action="version", version=f"radar {__version__}")
+    try:
+        args = p.parse_args(argv)
+    except SystemExit as e:  # --help/--version/usage errors: return instead of exiting the caller
+        return e.code if isinstance(e.code, int) else 0
+
+    try:
+        report = scan(args.repo, args.base)
+    except ScanError as e:
+        print(f"radar: {e}", file=sys.stderr)
+        return EXIT_USAGE
+
+    if args.json:
+        print(json.dumps(to_dict(report), indent=2, ensure_ascii=False))
+    else:
+        sys.stdout.write(render_table(report))
+    return report.exit_code

@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from builders import demo_merges, demo_worktrees
+from builders import demo_merges, demo_worktrees, wt
 from radar.report import render_table, to_dict
 from radar.scan import assemble
 
@@ -46,6 +46,16 @@ class Table(unittest.TestCase):
 
     def test_exit_code(self):
         self.assertEqual(demo_report().exit_code, 1)
+
+    def test_control_chars_are_escaped(self):
+        evil = "evil\x1b[2J\x9b.txt"  # ESC clear-screen + C1 CSI in a file name
+        wts = [wt("main"), wt("agent/x", {evil: [(1, 1)]})]
+        r = assemble("/r", "main", "c", wts, lambda a, b: None)
+        table = render_table(r)
+        self.assertNotIn("\x1b", table)
+        self.assertNotIn("\x9b", table)
+        self.assertIn("evil\\x1b[2J\\x9b.txt", table)
+        self.assertTrue(json.dumps(to_dict(r)).isascii())  # JSON escapes it too
 
 
 class Json(unittest.TestCase):

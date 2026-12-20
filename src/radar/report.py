@@ -50,9 +50,15 @@ def to_dict(r: Report) -> dict:
     }
 
 
+def _safe(s: str) -> str:
+    """Escape control chars (C0, C1, ESC) so file names or git messages can't drive the terminal."""
+    return s if s.isprintable() else "".join(c if c.isprintable() else repr(c)[1:-1] for c in s)
+
+
 def _cols(rows: list[list[str]]) -> list[str]:
     if not rows:
         return ["  (none)"]
+    rows = [[_safe(c) for c in row] for row in rows]
     widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]) - 1)]
     return ["  " + "  ".join([c.ljust(w) for c, w in zip(row, widths)] + [row[-1]]).rstrip() for row in rows]
 
@@ -63,7 +69,7 @@ def render_table(r: Report) -> str:
             return "."
         return os.path.relpath(p, r.repo) if p.startswith(r.repo + os.sep) else p
 
-    out = [f"radar  {r.repo}  base {r.base_ref} ({r.base_commit[:7]})", "", "WORKTREES"]
+    out = [f"radar  {_safe(r.repo)}  base {_safe(r.base_ref)} ({r.base_commit[:7]})", "", "WORKTREES"]
     rows = []
     for w in r.worktrees:
         if w.status != "ok":

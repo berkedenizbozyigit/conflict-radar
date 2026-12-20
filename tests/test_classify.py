@@ -71,6 +71,14 @@ class Pair(unittest.TestCase):
         [f] = classify_pair(a, b, CLEAN).files
         self.assertEqual(f.status, "unknown")
 
+    def test_single_side_unreadable_is_unknown(self):
+        a = wt("a")
+        a.files["big.bin"] = FileChange("big.bin", "A", "untracked", None, error="too large")
+        b = wt("b", {"x": [(1, 1)]})
+        files = {f.path: f for f in aggregate_files([a, b], [classify_pair(a, b, CLEAN)])}
+        self.assertEqual(files["big.bin"].status, "unknown")
+        self.assertIn("too large", files["big.bin"].reason)
+
     def test_different_merge_bases_flag_ranges(self):
         a = wt("a", {"x": [(1, 1)]}, mb="m1")
         b = wt("b", {"x": [(9, 9)]}, mb="m2")

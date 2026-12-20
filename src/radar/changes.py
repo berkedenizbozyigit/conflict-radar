@@ -1,5 +1,7 @@
 """What each worktree changed since its merge-base with the base, uncommitted work included."""
+import errno
 import os
+import stat
 
 from radar import git
 from radar.model import FileChange, WorktreeChanges
@@ -9,10 +11,22 @@ from radar.worktrees import Worktree
 DIFF = ["diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"]
 
 
+MAX_COUNT_BYTES = 32 << 20  # bigger untracked files become `unknown` instead of being read whole
+
+
 def _count_lines(path: str) -> int:
-    n, last = 0, b"\n"
-    with open(path, "rb") as fh:
+    """Lines in an untracked file. Never follows symlinks, never blocks on FIFOs or devices."""
+    if stat.S_ISLNK(os.lstat(path).st_mode):
+        return 1  # git stores a symlink as a one-line blob holding its target
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as fh:
+        if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            raise OSError(errno.EINVAL, "not a regular file")
+        n, last, total = 0, b"\n", 0
         for chunk in iter(lambda: fh.read(1 << 20), b""):
+            total += len(chunk)
+            if total > MAX_COUNT_BYTES:
+                raise OSError(errno.EFBIG, f"larger than {MAX_COUNT_BYTES} bytes, not counted")
             n += chunk.count(b"\n")
             last = chunk[-1:]
     return n + (last != b"\n")

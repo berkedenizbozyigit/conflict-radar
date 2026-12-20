@@ -7,6 +7,10 @@ from radar.model import OrderEntry, PairResult, WorktreeChanges, worst
 def merge_order(participants: list[WorktreeChanges], pairs: list[PairResult]) -> list[OrderEntry]:
     status = {w.name: {} for w in participants}              # name -> path -> worst status
     clashes = defaultdict(lambda: defaultdict(set))           # name -> other -> conflicting paths
+    for w in participants:
+        for path, f in w.files.items():
+            if f.error:
+                status[w.name][path] = "unknown"
     for pr in pairs:
         for f in pr.files:
             for me, other in ((pr.a, pr.b), (pr.b, pr.a)):

@@ -3,7 +3,7 @@ import json
 import sys
 
 from radar import __version__
-from radar.report import render_table, to_dict
+from radar.report import _safe, render_table, to_dict
 from radar.scan import ScanError, scan
 
 EXIT_USAGE = 64  # 2 already means "unknown", so argparse's default usage code is remapped
@@ -33,11 +33,11 @@ def main(argv=None) -> int:
     try:
         report = scan(args.repo, args.base)
     except ScanError as e:
-        print(f"radar: {e}", file=sys.stderr)
+        print(f"radar: {_safe(str(e))}", file=sys.stderr)  # may echo paths and git stderr
         return EXIT_USAGE
 
     if args.json:
-        print(json.dumps(to_dict(report), indent=2, ensure_ascii=False))
+        print(json.dumps(to_dict(report), indent=2))  # ASCII-only: C1 controls are escaped too
     else:
         sys.stdout.write(render_table(report))
     return report.exit_code

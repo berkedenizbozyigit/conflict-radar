@@ -151,6 +151,30 @@ class Errors(Base):
         self.assertEqual(code, 64)
 
 
+class UntrackedSpecialFiles(Base):
+    def test_symlinks_are_not_followed(self):
+        repo = make_repo(self.tmp, {"a.txt": "a\n"})
+        w = add_worktree(repo, "agent/x")
+        os.mkfifo(os.path.join(self.tmp, "pipe"))
+        os.symlink(os.path.join(self.tmp, "pipe"), os.path.join(w, "to-fifo"))  # open() would block forever
+        os.symlink("/dev/zero", os.path.join(w, "to-zero"))                     # read() would never end
+        p = subprocess.run([sys.executable, "-m", "radar", "--repo", repo, "--json"],
+                           capture_output=True, text=True, env=ENV, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        files = {f["path"]: f["status"] for f in json.loads(p.stdout)["files"]}
+        self.assertEqual(files, {"to-fifo": "safe", "to-zero": "safe"})
+
+    def test_oversized_untracked_file_is_unknown(self):
+        repo = make_repo(self.tmp, {"a.txt": "a\n"})
+        w = add_worktree(repo, "agent/x")
+        write(w, "dump.log", "x\n" * 100)
+        with mock.patch("radar.changes.MAX_COUNT_BYTES", 50):
+            code, d = self.scan_json(repo)
+        self.assertEqual(code, 2)
+        [f] = d["files"]
+        self.assertEqual((f["path"], f["status"]), ("dump.log", "unknown"))
+
+
 class Binary(Base):
     def test_binary_both_sides(self):
         repo = make_repo(self.tmp, {"logo.bin": b"\x00\x01base", "a.txt": "a\n"})

@@ -66,5 +66,9 @@ def aggregate_files(participants: list[WorktreeChanges], pairs: list[PairResult]
             out.append(FileResult(path, f.status, sorted(touched[path] | {pr.a, pr.b}), f.reason))
         else:
             names = sorted(touched[path])
-            out.append(FileResult(path, "safe", names, f"only {', '.join(names)}"))
+            errors = [w.files[path].error for w in participants if path in w.files and w.files[path].error]
+            if errors:  # unreadable is never safe, even when only one worktree touched it
+                out.append(FileResult(path, "unknown", names, f"unreadable: {errors[0]}"))
+            else:
+                out.append(FileResult(path, "safe", names, f"only {', '.join(names)}"))
     return sorted(out, key=lambda r: (-SEVERITY[r.status], r.path))

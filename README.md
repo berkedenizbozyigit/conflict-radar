@@ -45,3 +45,7 @@ To build a demo repo: `tests/make_fixture.sh [target-dir]` (default `/tmp/radar-
 ```sh
 uv run python -m unittest discover -s tests
 ```
+
+## License
+
+MIT, see [LICENSE](LICENSE).

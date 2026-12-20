@@ -1,3 +1,5 @@
+[![tests](https://github.com/berkedenizbozyigit/conflict-radar/actions/workflows/tests.yml/badge.svg)](https://github.com/berkedenizbozyigit/conflict-radar/actions/workflows/tests.yml)
+
 # Conflict Radar — pre-merge conflict radar for parallel coding agents
 
 `radar` scans every git worktree in a repository and shows which files will collide

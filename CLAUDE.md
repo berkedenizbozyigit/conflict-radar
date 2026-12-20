@@ -1,0 +1,40 @@
+# CLAUDE.md
+
+## Purpose
+`radar` is a CLI that scans every git worktree of a repo (one per coding agent) and reports,
+before anything is merged, which files will conflict, which are risky, and a merge order.
+
+## Architecture (`src/radar/`)
+- `cli.py`: argparse entry point (`--repo`, `--base`, `--json`); exit codes 0/1/2/64.
+- `git.py`: the only place a process is started; never raises on git failure.
+- `worktrees.py`: parses `git worktree list --porcelain -z`, realpath-normalised.
+- `changes.py`: per-worktree changes since the merge-base (committed, staged, unstaged, untracked; renames keyed by old path).
+- `ranges.py`: line ranges from `git diff -U0`, overlap checks.
+- `merge.py`: trial merges via `git merge-tree --write-tree`.
+- `classify.py`: conflict / risk / safe / unknown per file and pair.
+- `order.py`: suggested merge order.
+- `report.py`: JSON dict and text table.
+- `model.py`: shared dataclasses. `scan.py`: glue (`scan` reads git, `assemble` is pure).
+- `rules/`, `connectors/`: plugin interfaces, intentionally empty.
+
+## Commands
+- Run: `uv run radar --repo <path>` (add `--json` for machine output)
+- Test: `uv run python -m unittest discover -s tests`
+- Demo repo: `tests/make_fixture.sh [target-dir]` (default `/tmp/radar-demo`)
+
+## Rules
+- `unknown` is never `safe`: anything unreadable or unreachable is reported as `unknown`.
+- radar is read-only: no ref, index or working-tree writes.
+- No runtime dependencies; only the stdlib and the `git` binary (>= 2.38).
+- Everything is in English: code, comments, docs, commit messages.
+- Test first, then code: write the failing test, show it red, then fix.
+
+## JSON schema
+Defined by `to_dict()` in `src/radar/report.py` (`SCHEMA_VERSION`), built from the dataclasses
+in `src/radar/model.py`. Pinned by `tests/test_report.py`.
+
+## Next: Herdr desktop app panel
+- `herdr-app` is not on PATH; use `/Applications/Herdr.app/Contents/MacOS/Herdr`.
+- Mods live under `~/.config/herdr-app/mods`.
+- Never edit shipped files.
+- The active layout is `agentic`.

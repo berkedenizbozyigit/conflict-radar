@@ -138,9 +138,31 @@ test("a deleted side diffs against /dev/null", () => {
   assert.equal(diffPaths(report, row).b, "/dev/null");
 });
 
-test("diff argv keeps the pager open and ends options before paths", () => {
+const DIFF_SCRIPT = 'git --no-pager diff --no-index --color=always -- "$1" "$2" | LESS= less -R; exit 0';
+
+test("diff runs through sh, pipes colour into less -R and always exits 0", () => {
+  // git diff --no-index exits 1 when the files differ; Herdr treats a quick non-zero exit as a failed start.
   const argv = diffArgv({ a: "/x/-a", b: "/y/b" });
-  assert.deepEqual(argv, ["git", "-c", "core.pager=less -R", "diff", "--no-index", "--", "/x/-a", "/y/b"]);
+  assert.deepEqual(argv, ["sh", "-c", DIFF_SCRIPT, "conflict-radar-diff", "/x/-a", "/y/b"]);
+});
+
+test("diff paths are arguments, never part of the shell script", () => {
+  const evil = '/tmp/a"; rm -rf ~; echo "$(id)';
+  const argv = diffArgv({ a: evil, b: "/dev/null" });
+  assert.equal(argv[2], DIFF_SCRIPT);
+  assert.deepEqual(argv.slice(4), [evil, "/dev/null"]);
+});
+
+test("a renamed file's diff argv compares the new name with the old name", () => {
+  const report = structuredClone(DEMO);
+  report.worktrees[1].files = [mod("src/routes.ts", { change: "R", renamed_to: "src/router.ts" })];
+  report.pairs[0].files = [{ path: "src/routes.ts", status: "risk", overlap: [], reason: "renamed", renamed_to: "src/router.ts" }];
+  const argv = diffArgv(diffPaths(report, rows(report)[0]));
+  assert.deepEqual(argv.slice(0, 4), ["sh", "-c", DIFF_SCRIPT, "conflict-radar-diff"]);
+  assert.deepEqual(argv.slice(4), [
+    "/private/tmp/radar-demo/.worktrees/auth/src/router.ts",
+    "/private/tmp/radar-demo/.worktrees/export/src/routes.ts",
+  ]);
 });
 
 test("agents belong to the deepest worktree that holds their folder", () => {

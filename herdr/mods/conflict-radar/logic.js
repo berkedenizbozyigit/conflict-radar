@@ -64,8 +64,11 @@ export function diffPaths(report, row) {
   return { a: side(row.a), b: side(row.b) };
 }
 
-// less without -F stays open on short diffs, so the pane does not close at once.
-export const diffArgv = ({ a, b }) => ["git", "-c", "core.pager=less -R", "diff", "--no-index", "--", a, b];
+// git diff --no-index exits 1 when files differ and Herdr reports a quick non-zero exit as a failed
+// start, so sh ends with 0. Paths are $1/$2, never spliced into the script. LESS= drops a user's -F,
+// so less stays open on short diffs until q.
+const DIFF_SCRIPT = 'git --no-pager diff --no-index --color=always -- "$1" "$2" | LESS= less -R; exit 0';
+export const diffArgv = ({ a, b }) => ["sh", "-c", DIFF_SCRIPT, "conflict-radar-diff", a, b];
 
 // shortcut: macOS /tmp is /private/tmp; radar prints real paths, panes may not. Other symlinked roots won't match.
 const norm = (p) => p.replace(/^\/private(?=\/)/, "");

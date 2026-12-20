@@ -16,10 +16,12 @@ before anything is merged, which files will conflict, which are risky, and a mer
 - `report.py`: JSON dict and text table.
 - `model.py`: shared dataclasses. `scan.py`: glue (`scan` reads git, `assemble` is pure).
 - `rules/`, `connectors/`: plugin interfaces, intentionally empty.
+- `herdr/mods/conflict-radar/`: Herdr panel (`logic.js` pure and tested, `main.js` the view); install with `scripts/install-herdr.sh`.
 
 ## Commands
 - Run: `uv run radar --repo <path>` (add `--json` for machine output)
 - Test: `uv run python -m unittest discover -s tests`
+- Panel tests: `node --test herdr/tests/logic.test.mjs`
 - Demo repo: `tests/make_fixture.sh [target-dir]` (default `/tmp/radar-demo`)
 
 ## Rules

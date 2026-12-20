@@ -46,10 +46,32 @@ To build a demo repo: `tests/make_fixture.sh [target-dir]` (default `/tmp/radar-
 
 `1` takes precedence over `2`: when there are both conflicts and unknowns, the exit code is `1`.
 
+## Herdr panel
+
+`herdr/mods/conflict-radar/` is a panel for the Herdr desktop app. It runs
+`radar --json` in the focused space's repo every 10 seconds while the panel is visible (and on ↻),
+shows the conflict / risk / unknown counts, the files with both worktrees and the reason, and the
+merge order. Each file can open a diff of the two working trees in a pane, or preview a message to
+the agent in one worktree and send it with `hc send` once you confirm.
+
+```sh
+uv tool install --editable .   # puts radar in ~/.local/bin, where Herdr finds it
+scripts/install-herdr.sh       # copies the mod to ~/.config/herdr-app/mods and runs herdr-app check
+```
+
+The script copies rather than symlinks: Herdr loads a symlinked mod but does not hot-reload it.
+To place the panel under Changes in a personal layout, add this block after `panel-body` in the
+`panel` column's `children`:
+
+```json
+{ "id": "conflict-radar", "type": "block", "size": { "px": 260 }, "min": 120, "content": { "mod": "conflict-radar" } }
+```
+
 ## Tests
 
 ```sh
 uv run python -m unittest discover -s tests
+node --test herdr/tests/logic.test.mjs
 ```
 
 ## License

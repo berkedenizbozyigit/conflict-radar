@@ -35,8 +35,14 @@ before anything is merged, which files will conflict, which are risky, and a mer
 Defined by `to_dict()` in `src/radar/report.py` (`SCHEMA_VERSION`), built from the dataclasses
 in `src/radar/model.py`. Pinned by `tests/test_report.py`.
 
-## Next: Herdr desktop app panel
+## Herdr notes
 - `herdr-app` is not on PATH; use `/Applications/Herdr.app/Contents/MacOS/Herdr`.
 - Mods live under `~/.config/herdr-app/mods`.
 - Never edit shipped files.
 - The active layout is `agentic`.
+- A mod's `init` receives `undefined` as its first argument: read overlay props with `props()`.
+
+## Next
+- `.radarignore`: paths radar leaves out of every worktree's changes. By default it should ignore
+  agent tool folders (`.claude-flow/`, `.swarm/`, `.claude/`), so their churn never shows up as a
+  conflict or risk.

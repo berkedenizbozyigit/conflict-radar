@@ -5,11 +5,11 @@ import { View, div } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, TextareaState, Textarea } from "gpui-base";
 import {
   spaces, panes, focused, agents, exec, hc, home, theme, window, layout, run,
-  openOverlay, closeOverlay, notify, checking, nextCommand,
+  openOverlay, closeOverlay, notify, checking, nextCommand, props,
 } from "herdr";
 import {
   stateFromRun, counts, rows, statusColor, orderRows, diffPaths, diffArgv, agentsIn,
-  notifyMessage, hiddenIn,
+  notifyMessage, hiddenIn, dialogProps, notifyView,
 } from "./logic.js";
 
 const MOD = "conflict-radar";
@@ -46,9 +46,10 @@ const button = (t, id, label, primary, enabled, onClick) =>
     .child(label);
 
 export default class Radar extends View {
-  init(p, cx) {
-    this.notifyProps = p?.kind === "notify" ? p : null;
-    if (this.notifyProps) return this.initNotify(p);
+  init(initArg, cx) {
+    // Herdr passes undefined here; the dialog's props come from props().
+    this.notifyProps = dialogProps(initArg, props());
+    if (this.notifyProps) return this.initNotify(this.notifyProps);
     this.state = { kind: "loading" };
     this.open = null;
     this.running = false;
@@ -185,7 +186,7 @@ export default class Radar extends View {
 
   send(cx) {
     const p = this.notifyProps, text = this.input.value().trim();
-    if (!this.pick || !text || this.sending) return;
+    if (!notifyView(p, this.pick, this.sending).canSend || !text) return;
     this.sending = true;
     this.note = "";
     cx.notify();
@@ -205,23 +206,23 @@ export default class Radar extends View {
   close() { this.input?.release(); }
 
   renderNotify() {
-    const t = theme(), p = this.notifyProps, ready = Boolean(this.pick) && !this.sending;
+    const t = theme(), p = this.notifyProps, v = notifyView(p, this.pick, this.sending);
     return v_flex().id("radar-notify").size_full().min_h(0).p(18).gap(10).rounded(8).bg(t.popover).text_color(t.foreground).text_size(12.5)
       .child(div().font_semibold().text_size(14).child(`Notify the agent in ${p.target}`))
-      .child(p.agents.length
-        ? v_flex().gap(2).children(p.agents.map((a) => h_flex().id(`agent-${a.address}`).h(26).px(8).gap(8).items_center().rounded(6).cursor_pointer()
-          .when(this.pick === a.address, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover))
+      .child(!v.empty
+        ? v_flex().gap(2).children(v.agents.map((a) => h_flex().id(`agent-${a.address}`).h(26).px(8).gap(8).items_center().rounded(6).cursor_pointer()
+          .when(a.picked, (e) => e.bg(t.selected)).hover((st) => st.bg(t.hover))
           .on_click((_e, cx) => { this.pick = a.address; cx.notify(); })
-          .child(div().w(10).text_color(t.accent).child(this.pick === a.address ? "●" : "○"))
+          .child(div().w(10).text_color(t.accent).child(a.picked ? "●" : "○"))
           .child(div().flex_1().min_w(0).truncate().child(a.name))
           .child(div().text_size(11).text_color(t.dim).child(a.address))))
-        : div().text_color(t.muted).child(`No agent is running in ${p.path}. Start one there, then try again.`))
+        : div().text_color(t.muted).child(v.empty))
       .child(div().text_size(11).text_color(t.muted).child("Message (you can edit it before sending)"))
       .child(div().flex_1().min_h(0).rounded(8).border_1().border_color(t.input).p(8)
         .child(Textarea.new(this.input).size_full().text_size(12)))
       .when(Boolean(this.note), (e) => e.child(div().text_size(11.5).text_color(t.muted).child(this.note)))
       .child(h_flex().gap(8).justify_end()
-        .child(button(t, "cancel", "Cancel", false, true, () => closeOverlay(p.overlay)))
-        .child(button(t, "send", this.sending ? "Sending…" : "Send", true, ready, (_e, cx) => this.send(cx))));
+        .child(button(t, "cancel", v.buttons[0], false, true, () => closeOverlay(p.overlay)))
+        .child(button(t, "send", this.sending ? "Sending…" : v.buttons[1], true, v.canSend, (_e, cx) => this.send(cx))));
   }
 }

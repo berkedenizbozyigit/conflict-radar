@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   stateFromRun, counts, rows, statusColor, orderRows, diffPaths, diffArgv,
-  agentsIn, notifyMessage, hiddenIn, SETUP_COMMAND,
+  agentsIn, notifyMessage, hiddenIn, dialogProps, notifyView, SETUP_COMMAND,
 } from "../mods/conflict-radar/logic.js";
 
 const wt = (name, path, files = []) => ({ name, path, branch: name, status: "ok", error: null, files });
@@ -203,4 +203,32 @@ test("hiddenIn follows hidden ancestors and inactive stack children", () => {
   assert.equal(hiddenIn(tree(false, "files"), "conflict-radar"), true);
   assert.equal(hiddenIn({ type: "row", children: [] }, "conflict-radar"), false);
   assert.equal(hiddenIn(null, "conflict-radar"), false);
+});
+
+// Herdr calls init(undefined, cx); a dialog's props arrive only through props() (seen in Herdr 2026-12).
+test("the notify dialog is chosen from props(), not from init's argument", () => {
+  const host = { kind: "notify", target: "agent/auth", agents: [], message: "m", path: "/p", overlay: "o1" };
+  assert.equal(dialogProps(undefined, host), host);
+  assert.equal(dialogProps(undefined, { overlay: "o2" }), null);
+  assert.equal(dialogProps({ kind: "notify" }, null), null);
+  assert.equal(dialogProps(undefined, undefined), null);
+});
+
+test("notify dialog: no agent means the explanation and a disabled Send", () => {
+  const v = notifyView({ kind: "notify", target: "agent/auth", path: "/w/auth", agents: [], message: "hi" }, null, false);
+  assert.equal(v.empty, "No agent is running in /w/auth. Start one there, then try again.");
+  assert.equal(v.canSend, false);
+  assert.deepEqual(v.buttons, ["Cancel", "Send"]);
+});
+
+test("notify dialog: agents give a list, the editable message, Send and Cancel", () => {
+  const p = { kind: "notify", target: "agent/auth", path: "/w/auth", agents: [{ address: "t7", name: "claude" }], message: "hi" };
+  const v = notifyView(p, "t7", false);
+  assert.equal(v.empty, null);
+  assert.deepEqual(v.agents, [{ address: "t7", name: "claude", picked: true }]);
+  assert.equal(v.message, "hi");
+  assert.equal(v.canSend, true);
+  assert.deepEqual(v.buttons, ["Cancel", "Send"]);
+  assert.equal(notifyView(p, "t7", true).canSend, false, "not while sending");
+  assert.equal(notifyView(p, null, false).canSend, false, "not without a pick");
 });

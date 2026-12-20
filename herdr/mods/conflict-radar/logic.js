@@ -112,3 +112,18 @@ export function hiddenIn(tree, mod) {
   };
   return walk(tree, false) ?? false;
 }
+
+/** Herdr calls init(undefined, cx): dialog props come only from props(), so init's argument is ignored. */
+export function dialogProps(_initArg, hostProps) {
+  return hostProps?.kind === "notify" ? hostProps : null;
+}
+
+/** What the notify dialog shows for its props, the picked agent and whether a send is running. */
+export function notifyView(p, pick, sending) {
+  const agents = p.agents.map((a) => ({ ...a, picked: a.address === pick }));
+  return {
+    agents, message: p.message, buttons: ["Cancel", "Send"],
+    empty: agents.length ? null : `No agent is running in ${p.path}. Start one there, then try again.`,
+    canSend: Boolean(pick) && agents.some((a) => a.picked) && !sending,
+  };
+}

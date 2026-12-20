@@ -72,6 +72,25 @@ class UnifiedZero(unittest.TestCase):
     def test_empty(self):
         self.assertEqual(parse_unified_zero(""), {})
 
+    def test_renames_are_keyed_by_old_path(self):
+        text = (
+            "diff --git a/src/old.ts b/src/new.ts\n"
+            "similarity index 95%\n"
+            "rename from src/old.ts\n"
+            "rename to src/new.ts\n"
+            "index 1111111..2222222 100644\n"
+            "--- a/src/old.ts\n"
+            "+++ b/src/new.ts\n"
+            "@@ -10 +10 @@\n"
+            "-line 10\n"
+            "+edited\n"
+            "diff --git a/a.ts b/b.ts\n"
+            "similarity index 100%\n"
+            "rename from a.ts\n"
+            "rename to b.ts\n"
+        )
+        self.assertEqual(parse_unified_zero(text), {"src/old.ts": [(10, 10)], "a.ts": []})
+
 
 class Overlaps(unittest.TestCase):
     def test_same(self):

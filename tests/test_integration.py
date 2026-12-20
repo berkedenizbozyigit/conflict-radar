@@ -9,7 +9,8 @@ import unittest
 from unittest import mock
 
 from gitfixture import (
-    ENV, HAS_MERGE_TREE, add_worktree, commit_all, git, make_demo, make_repo, norm_lines, run_cli, write,
+    ENV, HAS_MERGE_TREE, add_worktree, commit_all, edit_line, git, lines, make_demo, make_repo, norm_lines,
+    run_cli, write,
 )
 
 
@@ -149,6 +150,116 @@ class Errors(Base):
     def test_usage_error_is_64(self):
         code, _, _ = run_cli("--bogus")
         self.assertEqual(code, 64)
+
+
+class GoldenScenarios(Base):
+    """Scenarios #4-#8 of the 10 golden scenarios (#1-#3, #9, #10 are covered above)."""
+
+    @staticmethod
+    def files_of(d):
+        return {f["path"]: f for f in d["files"]}
+
+    def test_4_delete_vs_edit_is_conflict(self):
+        repo = make_repo(self.tmp, {"src/del.ts": lines(5)})
+        a = add_worktree(repo, "agent/a")
+        git(a, "rm", "-q", "src/del.ts")
+        commit_all(a, "delete")
+        b = add_worktree(repo, "agent/b")
+        edit_line(b, "src/del.ts", 3, "edited by b")
+        commit_all(b, "edit")
+        code, d = self.scan_json(repo)
+        f = self.files_of(d)["src/del.ts"]
+        self.assertEqual(f["status"], "conflict")
+        self.assertIn("CONFLICT", f["reason"])
+        self.assertEqual(code, 1)
+
+    def test_5_same_new_file_committed_on_both_sides(self):
+        repo = make_repo(self.tmp, {"a.txt": "a\n"})
+        for branch, version in (("agent/a", "A version\n"), ("agent/b", "B version\n")):
+            w = add_worktree(repo, branch)
+            write(w, "same.ts", "export const x = 1;\n")   # byte-identical on both sides
+            write(w, "diff.ts", version)                    # same name, different content
+            commit_all(w, branch)
+        code, d = self.scan_json(repo)
+        files = self.files_of(d)
+        self.assertEqual(files["diff.ts"]["status"], "conflict")
+        self.assertEqual(files["same.ts"]["status"], "risk")
+        self.assertEqual(files["same.ts"]["reason"], "added on both sides; merged cleanly")
+        self.assertEqual(code, 1)
+
+    def rename_vs_edit(self, a_also_edits: bool):
+        repo = make_repo(self.tmp, {"src/old.ts": lines(20)})
+        a = add_worktree(repo, "agent/a")
+        git(a, "mv", "src/old.ts", "src/new.ts")
+        if a_also_edits:
+            edit_line(a, "src/new.ts", 10, "edited by a")
+        commit_all(a, "rename")
+        b = add_worktree(repo, "agent/b")
+        edit_line(b, "src/old.ts", 10, "edited by b")
+        commit_all(b, "edit")
+        return repo
+
+    def assert_rename_reported(self, repo, d, status):
+        self.assertEqual(len(d["files"]), 1, d["files"])       # no stray entry for the new path
+        [f] = d["files"]
+        self.assertEqual((f["path"], f.get("renamed_to"), f["status"]), ("src/old.ts", "src/new.ts", status))
+        [pair] = d["pairs"]
+        self.assertTrue(pair["ranges_approx"])
+        self.assertEqual(d["summary"]["safe"], 0)
+        _, out, _ = run_cli("--repo", repo)
+        self.assertTrue(any(l.startswith(f"{status} src/old.ts → src/new.ts ") for l in norm_lines(out)), out)
+
+    def test_6_rename_vs_edit_clean_merge_is_risk(self):
+        repo = self.rename_vs_edit(a_also_edits=False)
+        code, d = self.scan_json(repo)
+        self.assert_rename_reported(repo, d, "risk")
+        self.assertEqual(code, 0)
+
+    def test_6_rename_vs_edit_conflicting_is_conflict(self):
+        repo = self.rename_vs_edit(a_also_edits=True)
+        code, d = self.scan_json(repo)
+        self.assert_rename_reported(repo, d, "conflict")
+        self.assertEqual(code, 1)
+
+    def test_7_worktrees_with_only_uncommitted_changes(self):
+        repo = make_repo(self.tmp, {"a.txt": lines(5)})
+        a = add_worktree(repo, "agent/a")
+        edit_line(a, "a.txt", 2, "a edit")                 # unstaged, no commits
+        b = add_worktree(repo, "agent/b")
+        edit_line(b, "a.txt", 2, "b edit")
+        git(b, "add", "a.txt")                             # staged, no commits
+        write(b, "draft.md", "draft\n")                    # untracked
+        code, d = self.scan_json(repo)
+        wts = {w["name"]: w for w in d["worktrees"]}
+        main_head = wts["main"]["head"]
+        self.assertEqual((wts["agent/a"]["head"], wts["agent/b"]["head"]), (main_head, main_head))
+        self.assertTrue(wts["agent/a"]["dirty"] and wts["agent/b"]["dirty"])
+        files = self.files_of(d)
+        self.assertEqual(files["a.txt"]["status"], "conflict")
+        self.assertEqual(files["draft.md"]["status"], "safe")
+        self.assertEqual(code, 1)
+
+    def test_8_three_agent_chain(self):
+        repo = make_repo(self.tmp, {"f1.ts": lines(5), "f2.ts": lines(5)})
+        edits = {"agent/a": ["f1.ts"], "agent/b": ["f1.ts", "f2.ts"], "agent/c": ["f2.ts"]}
+        for branch, paths in edits.items():
+            w = add_worktree(repo, branch)
+            for rel in paths:
+                edit_line(w, rel, 3, f"edited by {branch}")
+            commit_all(w, branch)
+        code, d = self.scan_json(repo)
+        pairs = {tuple(sorted((p["a"], p["b"]))): p for p in d["pairs"]}
+        self.assertEqual(set(pairs), {("agent/a", "agent/b"), ("agent/a", "agent/c"), ("agent/b", "agent/c")})
+        self.assertEqual(pairs[("agent/a", "agent/b")]["merge"], "conflict")
+        self.assertEqual(pairs[("agent/b", "agent/c")]["merge"], "conflict")
+        self.assertEqual((pairs[("agent/a", "agent/c")]["merge"], pairs[("agent/a", "agent/c")]["files"]), ("clean", []))
+        order = d["merge_order"]
+        self.assertEqual([o["branch"] for o in order], ["agent/a", "agent/c", "agent/b"])
+        self.assertEqual(order[-1]["blocked_by"], [
+            {"branch": "agent/a", "paths": ["f1.ts"]},
+            {"branch": "agent/c", "paths": ["f2.ts"]},
+        ])
+        self.assertEqual(code, 1)
 
 
 class UntrackedSpecialFiles(Base):

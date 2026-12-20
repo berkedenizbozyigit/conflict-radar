@@ -67,6 +67,19 @@ def write(root: str, rel: str, content) -> None:
         f.write(content)
 
 
+def lines(n: int, tag: str = "line") -> str:
+    return "".join(f"{tag} {i}\n" for i in range(1, n + 1))
+
+
+def edit_line(root: str, rel: str, k: int, text: str) -> None:
+    p = os.path.join(root, rel)
+    with open(p) as f:
+        content = f.read().splitlines(keepends=True)
+    content[k - 1] = text + "\n"
+    with open(p, "w") as f:
+        f.writelines(content)
+
+
 def commit_all(root: str, msg: str) -> None:
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", msg)

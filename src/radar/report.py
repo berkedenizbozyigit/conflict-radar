@@ -15,7 +15,18 @@ def _file(f):
     d = {"path": f.path, "change": f.change, "source": f.source, "ranges": _ranges(f.ranges)}
     if f.error:
         d["error"] = f.error
+    return _with_rename(d, f)
+
+
+def _with_rename(d: dict, item) -> dict:
+    """`renamed_to` appears only on renamed paths (`path` stays the old name)."""
+    if item.renamed_to:
+        d["renamed_to"] = item.renamed_to
     return d
+
+
+def _shown_path(f) -> str:
+    return f"{f.path} → {f.renamed_to}" if f.renamed_to else f.path
 
 
 def to_dict(r: Report) -> dict:
@@ -31,11 +42,12 @@ def to_dict(r: Report) -> dict:
         ],
         "pairs": [
             {"a": p.a, "b": p.b, "merge": p.merge, "ranges_approx": p.ranges_approx,
-             "files": [{"path": f.path, "status": f.status, "overlap": _ranges(f.overlap), "reason": f.reason}
+             "files": [_with_rename({"path": f.path, "status": f.status, "overlap": _ranges(f.overlap),
+                                     "reason": f.reason}, f)
                        for f in p.files]}
             for p in r.pairs
         ],
-        "files": [{"path": f.path, "status": f.status, "worktrees": f.worktrees, "reason": f.reason}
+        "files": [_with_rename({"path": f.path, "status": f.status, "worktrees": f.worktrees, "reason": f.reason}, f)
                   for f in r.files],
         "merge_order": [
             {"rank": o.rank, "branch": o.name, "conflicts": o.conflicts, "risks": o.risks,
@@ -82,7 +94,7 @@ def render_table(r: Report) -> str:
     out += _cols(rows)
 
     out += ["", "FILES"]
-    out += _cols([[f.status, f.path, " <> ".join(f.worktrees), f.reason] for f in r.files])
+    out += _cols([[f.status, _shown_path(f), " <> ".join(f.worktrees), f.reason] for f in r.files])
 
     out += ["", "MERGE ORDER"]
     rank_of = {o.name: o.rank for o in r.order}

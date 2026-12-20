@@ -8,7 +8,40 @@ from radar.model import FileChange, WorktreeChanges
 from radar.ranges import parse_unified_zero
 from radar.worktrees import Worktree
 
-DIFF = ["diff", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"]
+DIFF = ["diff", "--no-ext-diff", "--no-textconv", "--no-color"]
+RENAMES = [*DIFF, "-M"]           # what changed: renames detected, so they can be matched to edits of the old path
+NO_RENAMES = [*DIFF, "--no-renames"]  # which layer it is in: plain path lists, old and new names both listed
+
+
+def _parse_name_status(text: str) -> dict[str, tuple[str, str | None]]:
+    """-z name-status -> {path: (letter, renamed_to)}; renames are keyed by their old path."""
+    out, f, i = {}, git.nul_split(text), 0
+    while i < len(f):
+        letter = f[i][:1]
+        if letter in "RC":
+            old, new = f[i + 1], f[i + 2]
+            if letter == "R":
+                out[old] = ("R", new)
+            else:  # copy (only with -C): the old file is untouched
+                out[new] = ("A", None)
+            i += 3
+        else:
+            out[f[i + 1]] = (letter, None)
+            i += 2
+    return out
+
+
+def _parse_numstat(text: str) -> dict[str, tuple[int, int]]:
+    """-z numstat -> {path: (added, deleted)}; a rename is '<a>\\t<d>\\t' then old and new path."""
+    out, f, i = {}, git.nul_split(text), 0
+    while i < len(f):
+        added, deleted, path = f[i].split("\t", 2)
+        if path:
+            i += 1
+        else:
+            path, i = f[i + 1], i + 3
+        out[path] = (int(added) if added != "-" else 0, int(deleted) if deleted != "-" else 0)
+    return out
 
 
 MAX_COUNT_BYTES = 32 << 20  # bigger untracked files become `unknown` instead of being read whole
@@ -49,12 +82,12 @@ def collect(wt: Worktree, base_commit: str, repo: str) -> WorktreeChanges:
     c.merge_base = mb.out.strip()
 
     runs = {
-        "status": [*DIFF, "--name-status", "-z", c.merge_base],   # merge-base -> working tree
-        "numstat": [*DIFF, "--numstat", "-z", c.merge_base],
-        "patch": [*DIFF, "-U0", c.merge_base],
-        "committed": [*DIFF, "--name-only", "-z", c.merge_base, wt.head],
-        "staged": [*DIFF, "--cached", "--name-only", "-z"],
-        "unstaged": [*DIFF, "--name-only", "-z"],
+        "status": [*RENAMES, "--name-status", "-z", c.merge_base],   # merge-base -> working tree
+        "numstat": [*RENAMES, "--numstat", "-z", c.merge_base],
+        "patch": [*RENAMES, "-U0", c.merge_base],
+        "committed": [*NO_RENAMES, "--name-only", "-z", c.merge_base, wt.head],
+        "staged": [*NO_RENAMES, "--cached", "--name-only", "-z"],
+        "unstaged": [*NO_RENAMES, "--name-only", "-z"],
         "untracked": ["ls-files", "--others", "--exclude-standard", "-z"],
     }
     res = {k: git.run(args, wt.path) for k, args in runs.items()}
@@ -62,19 +95,15 @@ def collect(wt: Worktree, base_commit: str, repo: str) -> WorktreeChanges:
     if bad:
         return fail(bad.err_line)
 
-    names = git.nul_split(res["status"].out)
-    letters = dict(zip(names[1::2], names[0::2]))
-    stats = {}
-    for rec in git.nul_split(res["numstat"].out):
-        added, deleted, path = rec.split("\t", 2)
-        stats[path] = (int(added) if added != "-" else 0, int(deleted) if deleted != "-" else 0)
+    stats = _parse_numstat(res["numstat"].out)
     ranges = parse_unified_zero(res["patch"].out)
     layers = {k: set(git.nul_split(res[k].out)) for k in ("unstaged", "staged")}
 
-    for path, letter in letters.items():
-        source = next((k for k in ("unstaged", "staged") if path in layers[k]), "committed")
+    for path, (letter, renamed_to) in _parse_name_status(res["status"].out).items():
+        names = {path, renamed_to} - {None}
+        source = next((k for k in ("unstaged", "staged") if names & layers[k]), "committed")
         added, deleted = stats.get(path, (0, 0))
-        c.files[path] = FileChange(path, letter[:1], source, ranges.get(path), added, deleted)
+        c.files[path] = FileChange(path, letter, source, ranges.get(path), added, deleted, renamed_to=renamed_to)
 
     untracked = [p for p in git.nul_split(res["untracked"].out) if not p.endswith("/")]  # skip nested repos
     for path in untracked:

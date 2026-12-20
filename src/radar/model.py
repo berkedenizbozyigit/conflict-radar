@@ -19,6 +19,7 @@ class FileChange:
     added: int = 0
     deleted: int = 0
     error: str | None = None        # set when the file itself could not be read
+    renamed_to: str | None = None   # change "R": `path` is the old name, ranges in its coordinates
 
 
 @dataclass
@@ -60,6 +61,7 @@ class PairFile:
     status: str
     overlap: list[Range]
     reason: str
+    renamed_to: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ class FileResult:
     status: str
     worktrees: list[str]
     reason: str
+    renamed_to: str | None = None
 
 
 @dataclass(frozen=True)

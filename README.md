@@ -23,6 +23,10 @@ for every pair of worktrees and classifies each file:
 - `safe`: only one worktree changed the file.
 - `unknown`: a source could not be read (deleted worktree, failed git command, an untracked file that is not a regular file or is larger than 32 MiB). Never treated as `safe`.
 
+Renames are matched to edits of the old path and shown as `old → new` (`renamed_to` in
+JSON); the trial merge decides between `conflict` and `risk`, and the pair's
+`ranges_approx` is set because rename detection is a similarity guess.
+
 Suggested merge order: fewest conflicts first, then smallest diff, ties broken by
 branch name.
 

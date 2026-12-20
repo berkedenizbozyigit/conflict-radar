@@ -31,9 +31,12 @@ def parse_unified_zero(text: str) -> dict[str, list[Range] | None]:
     path = None
     for line in text.splitlines():
         if line.startswith("diff --git "):
-            path = _header_path(line)
+            path = _header_path(line)  # None for renames (a/ != b/); "rename from" names them
             if path is not None:
                 out[path] = []
+        elif path is None and line.startswith("rename from "):
+            path = line[len("rename from "):]  # renames keyed by old path: hunks are in old coordinates
+            out[path] = []
         elif path is None:
             continue
         elif line.startswith("@@ "):
@@ -60,4 +63,6 @@ def overlaps(a: list[Range], b: list[Range]) -> list[Range]:
 def fmt_ranges(ranges: list[Range] | None) -> str:
     if ranges is None:
         return "binary"
+    if not ranges:
+        return "none"  # e.g. a pure rename or mode change
     return ", ".join(str(s) if s == e else f"{s}-{e}" for s, e in ranges)

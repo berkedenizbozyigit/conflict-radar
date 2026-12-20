@@ -6,9 +6,10 @@ from radar.ranges import fmt_ranges, overlaps
 from radar.rules import FileContext
 
 
-def _builtin(path, a, b, merge: MergeResult):
+def _builtin(path, a, b, merge: MergeResult, conflicts: dict[str, str]):
     fa, fb = a.files.get(path), b.files.get(path)
     ov = overlaps(fa.ranges, fb.ranges) if fa and fb and fa.ranges is not None and fb.ranges is not None else []
+    shown = [r for r in ov if r != (0, 0)]  # (0, 0) = both sides created the file; not a line number
     if a.status != "ok" or b.status != "ok":
         return "unknown", ov, "; ".join(f"{w.name}: {w.error}" for w in (a, b) if w.status != "ok")
     if merge.status == "unknown":
@@ -16,36 +17,49 @@ def _builtin(path, a, b, merge: MergeResult):
     unreadable = next((f.error for f in (fa, fb) if f and f.error), None)
     if unreadable:
         return "unknown", ov, f"unreadable: {unreadable}"
-    if path in merge.conflicts:
-        where = f"lines {fmt_ranges(ov)} overlap; " if ov else ""
-        return "conflict", ov, f"{where}merge-tree {merge.conflicts[path]}"
+    if path in conflicts:
+        where = f"lines {fmt_ranges(shown)} overlap; " if shown else ""
+        return "conflict", ov, f"{where}merge-tree {conflicts[path]}"
     untracked = [w.name for w, f in ((a, fa), (b, fb)) if f and f.source == "untracked"]
     if untracked:
         return "risk", ov, f"untracked in {', '.join(untracked)}; not in trial merge"
-    if ov:
-        return "risk", ov, f"lines {fmt_ranges(ov)} overlap; merged cleanly"
+    if fa.change == fb.change == "A":
+        return "risk", ov, "added on both sides; merged cleanly"
+    if shown:
+        return "risk", ov, f"lines {fmt_ranges(shown)} overlap; merged cleanly"
     return "risk", ov, f"lines {fmt_ranges(fa.ranges)} vs {fmt_ranges(fb.ranges)}; merged cleanly"
 
 
 def classify_pair(a: WorktreeChanges, b: WorktreeChanges, merge: MergeResult, rules=()) -> PairResult:
+    # merge-tree reports a rename/edit conflict under the new name; we key renames by the old one.
+    alias = {f.renamed_to: f.path for w in (a, b) for f in w.files.values() if f.renamed_to}
+    conflicts = {}
+    for p, kind in merge.conflicts.items():
+        conflicts.setdefault(alias.get(p, p), kind)
+
     if a.status != "ok" or b.status != "ok":
         paths = sorted(a.files.keys() | b.files.keys())  # an unknown side contributes none
         merge_status = "unknown"
     else:
-        paths = sorted((a.files.keys() & b.files.keys()) | merge.conflicts.keys())
+        paths = sorted((a.files.keys() & b.files.keys()) | conflicts.keys())
         merge_status = merge.status
 
     files = []
     for path in paths:
-        status, ov, reason = _builtin(path, a, b, merge)
+        status, ov, reason = _builtin(path, a, b, merge, conflicts)
+        renamed = [(w.name, w.files[path].renamed_to) for w in (a, b) if path in w.files and w.files[path].renamed_to]
+        if renamed:
+            reason = "; ".join(f"renamed to {new} in {who}" for who, new in renamed) + f"; {reason}"
         ctx = FileContext(path, a.name, b.name, a.files.get(path), b.files.get(path), status, reason)
         for rule in rules:
             found = rule.evaluate(ctx)
             if found and SEVERITY.get(found.status, -1) > SEVERITY[status]:  # escalate only
                 status, reason = found.status, f"{reason}; rule {rule.id}: {found.reason}"
-        files.append(PairFile(path, status, ov, reason))
+        files.append(PairFile(path, status, ov, reason, renamed[0][1] if renamed else None))
     files.sort(key=lambda f: (-SEVERITY[f.status], f.path))
-    return PairResult(a.name, b.name, merge_status, a.merge_base != b.merge_base, files)
+    # Rename detection is a similarity guess, so line ranges across a rename are approximate.
+    approx = a.merge_base != b.merge_base or any(f.renamed_to for f in files)
+    return PairResult(a.name, b.name, merge_status, approx, files)
 
 
 def aggregate_files(participants: list[WorktreeChanges], pairs: list[PairResult]) -> list[FileResult]:
@@ -61,14 +75,16 @@ def aggregate_files(participants: list[WorktreeChanges], pairs: list[PairResult]
 
     out = []
     for path in touched.keys() | seen.keys():
+        changes = [w.files[path] for w in participants if path in w.files]
+        renamed = next((f.renamed_to for f in changes if f.renamed_to), None)
         if seen[path]:
             pr, f = max(seen[path], key=lambda e: SEVERITY[e[1].status])
-            out.append(FileResult(path, f.status, sorted(touched[path] | {pr.a, pr.b}), f.reason))
+            out.append(FileResult(path, f.status, sorted(touched[path] | {pr.a, pr.b}), f.reason, renamed))
         else:
             names = sorted(touched[path])
-            errors = [w.files[path].error for w in participants if path in w.files and w.files[path].error]
+            errors = [f.error for f in changes if f.error]
             if errors:  # unreadable is never safe, even when only one worktree touched it
-                out.append(FileResult(path, "unknown", names, f"unreadable: {errors[0]}"))
+                out.append(FileResult(path, "unknown", names, f"unreadable: {errors[0]}", renamed))
             else:
-                out.append(FileResult(path, "safe", names, f"only {', '.join(names)}"))
+                out.append(FileResult(path, "safe", names, f"only {', '.join(names)}", renamed))
     return sorted(out, key=lambda r: (-SEVERITY[r.status], r.path))

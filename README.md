@@ -14,6 +14,7 @@ uv run radar                          # repo in the current directory, base: mai
 uv run radar --repo /tmp/radar-demo   # path to any worktree of the repo
 uv run radar --base develop           # when the merge target is not main
 uv run radar --json                   # machine-readable JSON (schema_version 1)
+uv run radar --no-ignore              # show every path, .radarignore and defaults included
 ```
 
 For each worktree, radar collects the files changed since its merge-base with `main`,
@@ -35,6 +36,35 @@ branch name.
 The table output escapes control characters in file names and git messages; the JSON
 output is ASCII-only. Untracked symlinks are never followed.
 
+## Ignoring paths: `.radarignore`
+
+Agent tools write their own state into worktrees (`.claude-flow/`, `.swarm/`). Those files are
+not project code, but they can still change the merge order. radar leaves these two folders out by
+default. A `.radarignore` file in the root of the main worktree adds more patterns:
+
+```gitignore
+# also leave out the shared .claude folder
+.claude/
+*.log
+docs/**/*.png
+# take a default back in
+!.swarm/
+```
+
+The syntax is a subset of `.gitignore`: `dir/` matches only a folder; a pattern with a `/` in the
+middle (or a leading `/`) is anchored to the repo root; `*` and `?` stay within one path segment,
+`**` crosses folders; `!` takes a path back in, and the last matching line wins. Character classes
+(`[abc]`) are not supported.
+
+Ignored paths are left out of every worktree before classification, so they never add a conflict,
+a risk or diff lines. The table shows how many were left out (`(3 ignored)`); JSON has `ignored`
+per worktree and the patterns in effect under `ignore`. One exception keeps renames honest: if a
+worktree moves a file between an ignored and a visible path, both names stay visible everywhere.
+An unreadable `.radarignore` stops the scan with exit code 64 instead of being skipped.
+
+`.claude/` is not ignored by default, because many repos commit shared commands and settings
+there, and two agents editing the same file is a real conflict.
+
 To build a demo repo: `tests/make_fixture.sh [target-dir]` (default `/tmp/radar-demo`).
 
 ## Exit codes
@@ -53,6 +83,10 @@ To build a demo repo: `tests/make_fixture.sh [target-dir]` (default `/tmp/radar-
 shows the conflict / risk / unknown counts, the files with both worktrees and the reason, and the
 merge order. Each file can open a diff of the two working trees in a pane, or preview a message to
 the agent in one worktree and send it with `hc send` once you confirm.
+
+> **Notify costs tokens.** The message lands in the agent's terminal as a new prompt, so the
+> agent starts working on it with your account. In the first test, one Notify to Claude Code cost
+> about $0.90. Read the preview before you press Send.
 
 ```sh
 uv tool install --editable .   # puts radar in ~/.local/bin, where Herdr finds it

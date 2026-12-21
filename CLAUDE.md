@@ -11,6 +11,7 @@ before anything is merged, which files will conflict, which are risky, and a mer
 - `changes.py`: per-worktree changes since the merge-base (committed, staged, unstaged, untracked; renames keyed by old path).
 - `ranges.py`: line ranges from `git diff -U0`, overlap checks.
 - `merge.py`: trial merges via `git merge-tree --write-tree`.
+- `ignore.py`: `.radarignore` patterns plus built-in defaults (`.claude-flow/`, `.swarm/`); `--no-ignore` turns it off.
 - `classify.py`: conflict / risk / safe / unknown per file and pair.
 - `order.py`: suggested merge order.
 - `report.py`: JSON dict and text table.
@@ -43,6 +44,6 @@ in `src/radar/model.py`. Pinned by `tests/test_report.py`.
 - A mod's `init` receives `undefined` as its first argument: read overlay props with `props()`.
 
 ## Next
-- `.radarignore`: paths radar leaves out of every worktree's changes. By default it should ignore
-  agent tool folders (`.claude-flow/`, `.swarm/`, `.claude/`), so their churn never shows up as a
-  conflict or risk.
+- `.radarignore` is done (`src/radar/ignore.py`, filtered in `scan.assemble`). Defaults: `.claude-flow/`,
+  `.swarm/`. `.claude/` is deliberately not a default: repos commit shared config there.
+- Panel: show the `ignored` count per worktree (JSON already has it).

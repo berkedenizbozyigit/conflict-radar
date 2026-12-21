@@ -301,9 +301,6 @@ class Binary(Base):
         self.assertIsNone(one["files"][0]["ranges"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class RadarIgnore(Base):
     """An agent tool's untracked state file must not flip the merge order (first usage session)."""
@@ -342,3 +339,7 @@ class RadarIgnore(Base):
         code, out, err = run_cli("--repo", self.demo)
         self.assertEqual(code, 64)
         self.assertIn(".radarignore", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

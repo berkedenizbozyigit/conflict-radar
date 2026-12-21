@@ -46,4 +46,3 @@ in `src/radar/model.py`. Pinned by `tests/test_report.py`.
 ## Next
 - `.radarignore` is done (`src/radar/ignore.py`, filtered in `scan.assemble`). Defaults: `.claude-flow/`,
   `.swarm/`. `.claude/` is deliberately not a default: repos commit shared config there.
-- Panel: show the `ignored` count per worktree (JSON already has it).

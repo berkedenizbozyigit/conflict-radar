@@ -8,7 +8,7 @@ import {
   openOverlay, closeOverlay, notify, checking, nextCommand, props,
 } from "herdr";
 import {
-  stateFromRun, counts, rows, statusColor, orderRows, diffPaths, diffArgv, agentsIn,
+  stateFromRun, counts, rows, statusColor, orderRows, ignoredNote, diffPaths, diffArgv, agentsIn,
   notifyMessage, hiddenIn, dialogProps, notifyView,
 } from "./logic.js";
 
@@ -137,13 +137,14 @@ export default class Radar extends View {
         .when(Boolean(s.detail), (e) => e.child(div().text_size(11).text_color(t.muted).child(s.detail)));
     }
     if (s.kind === "error") return note(s.text, t.muted);
-    const c = counts(s.report), list = rows(s.report), order = orderRows(s.report);
+    const c = counts(s.report), list = rows(s.report), order = orderRows(s.report), ignored = ignoredNote(s.report);
     const tile = (n, label, status) => v_flex().flex_1().px(10).py(6).rounded(8).border_1().border_color(t.border)
       .child(div().text_size(18).font_semibold().text_color(n ? statusColor(status, t) : t.dim).child(String(n)))
       .child(div().text_size(11).text_color(t.dim).child(label));
     return v_flex().flex_1().min_h(0)
       .child(h_flex().flex_none().px(10).pb(8).gap(6)
         .child(tile(c.conflict, "conflict", "conflict")).child(tile(c.risk, "risk", "risk")).child(tile(c.unknown, "unknown", "unknown")))
+      .when(Boolean(ignored), (e) => e.child(div().flex_none().px(10).pb(6).text_size(11).text_color(t.dim).truncate().child(ignored)))
       .child(div().flex_1().min_h(0).relative()
         .child(v_flex().id("radar-body").absolute().inset_0().overflow_y_scroll().px(6).pb(8)
           .children(list.map((row) => this.fileRow(t, row)))

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  stateFromRun, counts, rows, statusColor, orderRows, diffPaths, diffArgv,
+  stateFromRun, counts, rows, statusColor, orderRows, ignoredNote, diffPaths, diffArgv,
   agentsIn, notifyMessage, hiddenIn, dialogProps, notifyView, SETUP_COMMAND,
 } from "../mods/conflict-radar/logic.js";
 
@@ -231,4 +231,14 @@ test("notify dialog: agents give a list, the editable message, Send and Cancel",
   assert.deepEqual(v.buttons, ["Cancel", "Send"]);
   assert.equal(notifyView(p, "t7", true).canSend, false, "not while sending");
   assert.equal(notifyView(p, null, false).canSend, false, "not without a pick");
+});
+
+test("ignoredNote lists the worktrees with ignored paths, or null", () => {
+  const r = structuredClone(DEMO);
+  assert.equal(ignoredNote(r), null); // older radar: no "ignored" field
+  r.worktrees.forEach((w) => { w.ignored = 0; });
+  assert.equal(ignoredNote(r), null);
+  r.worktrees[1].ignored = 1;
+  r.worktrees[2].ignored = 3;
+  assert.equal(ignoredNote(r), "Ignored by .radarignore: agent/auth 1, agent/export 3");
 });

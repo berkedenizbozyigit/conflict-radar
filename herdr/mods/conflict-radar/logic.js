@@ -53,6 +53,12 @@ export function orderRows(report) {
   }));
 }
 
+/** Worktrees whose changed paths `.radarignore` left out; null when none (or radar predates it). */
+export function ignoredNote(report) {
+  const hit = report.worktrees.filter((w) => w.ignored > 0);
+  return hit.length ? `Ignored by .radarignore: ${hit.map((w) => `${w.name} ${w.ignored}`).join(", ")}` : null;
+}
+
 /** The file on each side, by that worktree's own entry: a rename uses its new name, a delete /dev/null. */
 export function diffPaths(report, row) {
   const side = (name) => {

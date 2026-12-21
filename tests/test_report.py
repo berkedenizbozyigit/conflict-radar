@@ -65,7 +65,7 @@ class Json(unittest.TestCase):
         self.assertEqual(
             set(d),
             {"schema_version", "repo", "base", "worktrees", "pairs", "files", "merge_order",
-             "summary", "rules", "connectors"},
+             "summary", "ignore", "rules", "connectors"},
         )
         self.assertEqual(d["base"], {"ref": "main", "commit": "6c5f3254f715"})
         self.assertEqual(d["summary"], {"conflict": 1, "risk": 1, "safe": 0, "unknown": 0})
@@ -76,7 +76,7 @@ class Json(unittest.TestCase):
         auth = d["worktrees"][1]
         self.assertEqual(
             set(auth),
-            {"path", "name", "branch", "head", "merge_base", "dirty", "status", "error", "added", "deleted", "files"},
+            {"path", "name", "branch", "head", "merge_base", "dirty", "status", "error", "added", "deleted", "ignored", "files"},
         )
         self.assertEqual(
             auth["files"][0],

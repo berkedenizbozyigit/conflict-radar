@@ -34,6 +34,7 @@ class WorktreeChanges:
     dirty: bool = False
     rev: str | None = None          # commit fed to merge-tree (HEAD, or a `stash create` commit)
     files: dict[str, FileChange] = field(default_factory=dict)
+    ignored: int = 0                # changed paths left out by .radarignore
 
     @property
     def added(self) -> int:
@@ -113,6 +114,7 @@ class Report:
     order: list[OrderEntry]
     rules: list[str]
     connectors: list[ConnectorResult]
+    ignore: tuple[str, ...] = ()    # patterns in effect, defaults first
 
     def count(self, status: str) -> int:
         return sum(f.status == status for f in self.files)

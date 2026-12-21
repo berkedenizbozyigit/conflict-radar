@@ -24,6 +24,8 @@ def main(argv=None) -> int:
     p.add_argument("--repo", default=".", help="any worktree of the repository (default: .)")
     p.add_argument("--base", default="main", help="branch the worktrees will merge into (default: main)")
     p.add_argument("--json", action="store_true", help="print the JSON report (schema_version 1)")
+    p.add_argument("--no-ignore", action="store_true",
+                   help="show every changed path, ignoring .radarignore and the built-in defaults")
     p.add_argument("--version", action="version", version=f"radar {__version__}")
     try:
         args = p.parse_args(argv)
@@ -31,7 +33,7 @@ def main(argv=None) -> int:
         return e.code if isinstance(e.code, int) else 0
 
     try:
-        report = scan(args.repo, args.base)
+        report = scan(args.repo, args.base, use_ignore=not args.no_ignore)
     except ScanError as e:
         print(f"radar: {_safe(str(e))}", file=sys.stderr)  # may echo paths and git stderr
         return EXIT_USAGE

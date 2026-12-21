@@ -303,3 +303,42 @@ class Binary(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RadarIgnore(Base):
+    """An agent tool's untracked state file must not flip the merge order (first usage session)."""
+
+    def setUp(self):
+        super().setUp()
+        self.demo = make_demo(self.tmp)
+        auth = os.path.join(self.demo, ".worktrees", "auth")
+        write(auth, ".claude-flow/secaudit-mod/status.json", "{\n" + '  "x": 1,\n' * 40 + "}\n")
+
+    def order(self, d):
+        return [o["branch"] for o in d["merge_order"]]
+
+    def test_defaults_hide_tool_state(self):
+        code, d = self.scan_json(self.demo)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.order(d), ["agent/auth", "agent/export"])
+        self.assertNotIn(".claude-flow/secaudit-mod/status.json", [f["path"] for f in d["files"]])
+        self.assertEqual(d["ignore"], [".claude-flow/", ".swarm/"])
+        auth = next(w for w in d["worktrees"] if w["name"] == "agent/auth")
+        self.assertEqual(auth["ignored"], 1)
+
+    def test_no_ignore_shows_everything(self):
+        _, d = self.scan_json(self.demo, "--no-ignore")
+        self.assertEqual(d["ignore"], [])
+        self.assertIn(".claude-flow/secaudit-mod/status.json", [f["path"] for f in d["files"]])
+        self.assertEqual(self.order(d), ["agent/export", "agent/auth"])
+
+    def test_radarignore_can_take_a_default_back(self):
+        write(self.demo, ".radarignore", "# want to see it\n!.claude-flow/\n")
+        _, d = self.scan_json(self.demo)
+        self.assertIn(".claude-flow/secaudit-mod/status.json", [f["path"] for f in d["files"]])
+
+    def test_unreadable_radarignore_is_a_setup_error(self):
+        os.mkdir(os.path.join(self.demo, ".radarignore"))
+        code, out, err = run_cli("--repo", self.demo)
+        self.assertEqual(code, 64)
+        self.assertIn(".radarignore", err)

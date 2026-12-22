@@ -37,7 +37,7 @@ def to_dict(r: Report) -> dict:
         "worktrees": [
             {"path": w.path, "name": w.name, "branch": w.branch, "head": w.head, "merge_base": w.merge_base,
              "dirty": w.dirty, "status": w.status, "error": w.error, "added": w.added, "deleted": w.deleted,
-             "ignored": w.ignored, "files": [_file(f) for f in sorted(w.files.values(), key=lambda f: f.path)]}
+             "gone": w.gone, "ignored": w.ignored, "files": [_file(f) for f in sorted(w.files.values(), key=lambda f: f.path)]}
             for w in r.worktrees
         ],
         "pairs": [
@@ -91,6 +91,8 @@ def render_table(r: Report) -> str:
             desc = ("base, " if w.branch == r.base_ref else "") + "clean (skipped)"
         else:
             desc = f"{len(w.files)} files  +{w.added} -{w.deleted}" + ("  (dirty)" if w.dirty else "")
+        if w.gone:
+            desc += "  (folder deleted, commits only)"
         if w.status == "ok" and w.ignored:
             desc += f"  ({w.ignored} ignored)"
         rows.append([w.name, loc(w.path), desc])

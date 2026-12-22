@@ -194,6 +194,33 @@ class Cases(Base):
         commit_all(self.repo, "main")
         self.assertIn("worktree main", self.text(self.edit(self.a, "f.txt", "line 5\n", "x\n")))
 
+    def finish(self, w, line):
+        edit_line(w, "f.txt", line, "finished")
+        commit_all(w, "finished")
+        git(self.repo, "merge", "-q", "--no-ff", "-m", "m", git(w, "branch", "--show-current").strip())
+
+    def test_finished_worktrees_are_reported_once_as_the_base(self):
+        self.finish(self.b, 3)
+        out = self.edit(self.a, "f.txt", "line 3\n", "x\n")  # a forked before the merge: a real conflict with main
+        self.assertTrue(self.held(out))
+        self.assertIn("worktree main", self.text(out))
+        self.assertNotIn("agent/b", self.text(out))
+
+    def test_base_checked_out_nowhere_still_counts(self):
+        self.finish(self.b, 3)
+        git(self.repo, "checkout", "-q", "-b", "scratch", "HEAD~1")
+        out = self.edit(self.a, "f.txt", "line 3\n", "x\n")
+        self.assertTrue(self.held(out))
+        self.assertIn("branch main also changed", self.text(out))
+
+    def test_new_edits_in_a_finished_worktree_count(self):
+        self.finish(self.b, 3)
+        git(self.a, "merge", "-q", "main")
+        self.assertIsNone(self.edit(self.a, "f.txt", "line 9\n", "x\n"))
+        edit_line(self.b, "f.txt", 9, "again")
+        self.assertIn("agent/b", self.text(self.edit(self.a, "f.txt", "line 9\n", "x\n")))
+        self.assertTrue(self.held(self.pre("Bash", self.a, "z", command="sed -i s/a/b/ f.txt")))
+
     def test_radarignore(self):
         write(self.repo, ".radarignore", "f.txt\n")
         edit_line(self.b, "f.txt", 3, "theirs")

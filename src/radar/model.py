@@ -34,6 +34,7 @@ class WorktreeChanges:
     dirty: bool = False
     rev: str | None = None          # commit fed to merge-tree (HEAD, or a `stash create` commit)
     files: dict[str, FileChange] = field(default_factory=dict)
+    gone: bool = False              # folder deleted: only its commits are left to compare
     ignored: int = 0                # changed paths left out by .radarignore
 
     @property

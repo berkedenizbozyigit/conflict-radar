@@ -76,7 +76,7 @@ class Json(unittest.TestCase):
         auth = d["worktrees"][1]
         self.assertEqual(
             set(auth),
-            {"path", "name", "branch", "head", "merge_base", "dirty", "status", "error", "added", "deleted", "ignored", "files"},
+            {"path", "name", "branch", "head", "merge_base", "dirty", "status", "error", "added", "deleted", "gone", "ignored", "files"},
         )
         self.assertEqual(
             auth["files"][0],

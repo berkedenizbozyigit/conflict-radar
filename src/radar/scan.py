@@ -4,6 +4,7 @@ import os
 from itertools import combinations
 
 from radar import git
+from radar.base import find_base
 from radar.changes import collect
 from radar.classify import aggregate_files, classify_pair
 from radar.connectors import CONNECTORS
@@ -48,10 +49,9 @@ def assemble(repo, base_ref, base_commit, worktrees: list[WorktreeChanges], merg
         worktrees = [_without_ignored(w, hidden) for w in worktrees]
     participants = [w for w in worktrees if w.status != "ok" or w.files]  # clean worktrees can't collide
     skipped = MergeResult("unknown", {}, "worktree unknown")
-    pairs = [
-        classify_pair(a, b, merge_fn(a, b) if a.status == b.status == "ok" else skipped, rules)
-        for a, b in combinations(participants, 2)
-    ]
+    couples = list(combinations(participants, 2))
+    merges = git.parallel(lambda p: merge_fn(*p) if p[0].status == p[1].status == "ok" else skipped, couples)
+    pairs = [classify_pair(a, b, m, rules) for (a, b), m in zip(couples, merges)]
     return Report(
         repo=repo, base_ref=base_ref, base_commit=base_commit, worktrees=worktrees, pairs=pairs,
         files=aggregate_files(participants, pairs), order=merge_order(participants, pairs),
@@ -60,7 +60,7 @@ def assemble(repo, base_ref, base_commit, worktrees: list[WorktreeChanges], merg
     )
 
 
-def scan(repo_dir: str, base: str = "main", rules=None, connectors=None, use_ignore: bool = True) -> Report:
+def scan(repo_dir: str, base: str | None = None, rules=None, connectors=None, use_ignore: bool = True) -> Report:
     if not os.path.isdir(repo_dir):
         raise ScanError(f"not a directory: {repo_dir}")
     v = git.version(repo_dir)
@@ -72,18 +72,17 @@ def scan(repo_dir: str, base: str = "main", rules=None, connectors=None, use_ign
     if not listing.ok:
         raise ScanError(f"not a git repository: {repo_dir} ({listing.err_line})")
     all_wts = parse_porcelain_z(listing.out)
-    if base.startswith("-"):
-        raise ScanError(f"invalid base ref: {base}")
-    resolved = git.run(["rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"], repo_dir)
-    if not resolved.ok:
-        raise ScanError(f"base ref not found: {base}")
-    base_commit = resolved.out.strip()
+    found = find_base(repo_dir, [w.head for w in all_wts if w.head], base)
+    if not found:
+        raise ScanError(f"base ref not found: {base}" if base else "no main, master, dev, develop or trunk branch: "
+                        "pass --base or run `git config radar.base <branch>`")
+    base, base_commit = found.ref, found.commit
 
     try:
         ignore = load_ignore(all_wts[0].path) if use_ignore else NONE
     except IgnoreError as e:
         raise ScanError(str(e)) from e
 
-    changes = [collect(w, base_commit, repo_dir) for w in all_wts if not w.bare]
+    changes = git.parallel(lambda w: collect(w, base_commit, repo_dir, found.has(w.head)), [w for w in all_wts if not w.bare])
     return assemble(all_wts[0].path, base, base_commit, changes,
                     lambda a, b: trial_merge(repo_dir, a.rev, b.rev), rules, connectors, ignore)

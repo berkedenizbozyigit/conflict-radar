@@ -2,6 +2,7 @@
 import os
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 MIN_VERSION = (2, 38)  # merge-tree --write-tree
@@ -31,11 +32,11 @@ def _env() -> dict:
     }
 
 
-def run(args: list[str], cwd: str) -> GitResult:
+def run(args: list[str], cwd: str, stdin: str = "") -> GitResult:
     """Never raises on git failure: callers turn failures into `unknown`."""
     try:
         p = subprocess.run(
-            ["git", *args], cwd=cwd, env=_env(), capture_output=True,
+            ["git", *args], cwd=cwd, env=_env(), input=stdin, capture_output=True,
             encoding="utf-8", errors="replace",
         )
     except OSError as e:  # git missing, cwd gone
@@ -46,6 +47,15 @@ def run(args: list[str], cwd: str) -> GitResult:
 def version(cwd: str) -> tuple[int, int] | None:
     m = re.search(r"git version (\d+)\.(\d+)", run(["version"], cwd).out)
     return (int(m[1]), int(m[2])) if m else None
+
+
+def parallel(fn, items) -> list:
+    """map() in threads, in order: radar mostly waits for git processes."""
+    items = list(items)
+    if len(items) < 2:
+        return [fn(i) for i in items]
+    with ThreadPoolExecutor(min(len(items), max(4, os.cpu_count() or 4))) as pool:
+        return list(pool.map(fn, items))
 
 
 def nul_split(text: str) -> list[str]:

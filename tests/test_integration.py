@@ -119,7 +119,20 @@ class Demo(Base):
         run_cli("--repo", self.demo, "--json")
         self.assertEqual(snapshot(), before)
 
-    def test_missing_worktree_is_unknown(self):
+    def test_deleted_folder_compares_its_commits(self):
+        write(os.path.join(self.demo, ".worktrees", "export"), "src/utils.ts", "lost with the folder\n")
+        before = self.scan_json(self.demo)[1]
+        shutil.rmtree(os.path.join(self.demo, ".worktrees", "export"))
+        code, d = self.scan_json(self.demo)
+        self.assertEqual(code, 1)
+        self.assertEqual({f["path"]: f["status"] for f in d["files"]}, {"src/routes.ts": "conflict", "package.json": "risk"})
+        strip = lambda r: [p for f in r["pairs"] for p in f["files"]]
+        self.assertEqual(strip(d), strip(before))  # same ranges and reasons as with the folder
+        self.assertTrue(next(w for w in d["worktrees"] if w["name"] == "agent/export")["gone"])
+        self.assertIn("folder deleted, commits only", run_cli("--repo", self.demo)[1])
+
+    def test_missing_locked_worktree_is_unknown(self):
+        git(self.demo, "worktree", "lock", os.path.join(self.demo, ".worktrees", "export"))  # e.g. an unmounted drive
         shutil.rmtree(os.path.join(self.demo, ".worktrees", "export"))
         code, d = self.scan_json(self.demo)
         self.assertEqual(code, 2)
@@ -150,6 +163,46 @@ class Errors(Base):
     def test_usage_error_is_64(self):
         code, _, _ = run_cli("--bogus")
         self.assertEqual(code, 64)
+
+
+class FinishedWork(Base):
+    """framefoundry, 2026-12-22: 61 worktrees, 57 already merged into dev, main far behind."""
+
+    def setUp(self):
+        super().setUp()
+        self.repo = make_repo(self.tmp, {"f.txt": lines(20)})
+        git(self.repo, "checkout", "-q", "-b", "dev")
+        self.done = [add_worktree(self.repo, f"done/{i}") for i in range(4)]
+        for i, w in enumerate(self.done):
+            git(w, "merge", "-q", "--ff-only", "dev")
+            edit_line(w, "f.txt", i + 1, f"done {i}")
+            commit_all(w, f"done {i}")
+            git(self.repo, "merge", "-q", f"done/{i}")
+        git(self.repo, "worktree", "add", "-q", "-b", "open/a", ".worktrees/a", "dev")
+        self.open = os.path.join(self.repo, ".worktrees", "a")
+        edit_line(self.open, "f.txt", 10, "open")
+        commit_all(self.open, "open")
+
+    def test_base_is_the_branch_work_is_merged_into(self):
+        code, d = self.scan_json(self.repo)
+        self.assertEqual((d["base"]["ref"], code), ("dev", 0))
+        self.assertEqual([(f["path"], f["status"]) for f in d["files"]], [("f.txt", "safe")])
+        self.assertEqual([o["branch"] for o in d["merge_order"]], ["open/a"])
+
+    def test_config_and_flag_win(self):
+        git(self.repo, "config", "radar.base", "main")
+        self.assertEqual(self.scan_json(self.repo)[1]["base"]["ref"], "main")
+        self.assertEqual(self.scan_json(self.repo, "--base", "dev")[1]["base"]["ref"], "dev")
+
+    def test_finished_worktree_with_new_edits_counts_again(self):
+        edit_line(self.done[3], "f.txt", 10, "not finished after all")
+        code, d = self.scan_json(self.repo)
+        self.assertEqual((code, d["files"][0]["status"]), (1, "conflict"))
+
+    def test_deleted_finished_folders_are_quiet(self):
+        for w in self.done:
+            shutil.rmtree(w)
+        self.assertEqual(self.scan_json(self.repo)[1]["summary"], {"conflict": 0, "risk": 0, "safe": 1, "unknown": 0})
 
 
 class GoldenScenarios(Base):

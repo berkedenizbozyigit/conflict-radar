@@ -19,10 +19,10 @@ import os
 import re
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 from radar import git, ignore
+from radar.base import find_base
 from radar.hunks import (END, FileDiff, Span, changed_spans, covered, created, fmt, from_base, merge_spans, parse_diff,
                          to_base, touches)
 from radar.shellwrites import read_only, written_paths
@@ -116,6 +116,7 @@ def _memo(told: dict, repo, other, path: str) -> dict:
 class Other:
     wt: Worktree
     merge_base: str
+    merged: bool = False  # the base branch has all its commits: only its uncommitted work is its own
 
     @property
     def gone(self) -> bool:  # folder deleted by hand: its commits still count
@@ -130,8 +131,13 @@ class Repo:
         self.ignored = ignore.load(all_wts[0].path)
         self.unreadable: list[tuple[str, str]] = []
         rest = [w for w in all_wts if w.path != me.path and not w.bare and w.head]
+        base = find_base(me.path, [w.head for w in all_wts if w.head])
+        merged = {w.head for w in rest if base and base.has(w.head) and w.head != base.commit}
+        if base and base.commit not in {me.head, *(w.head for w in rest)}:  # checked out nowhere, still merged into
+            rest.append(Worktree(path="", head=base.commit, branch=base.ref, prunable="branch only"))
         bases = _merge_bases(me, rest)
-        self.others = [Other(w, bases[w.head][0]) for w in rest if bases[w.head][0]]
+        self.others = [Other(w, bases[w.head][0], w.head in merged) for w in rest if bases[w.head][0]]
+        self.others = [o for o in self.others if not (o.merged and o.gone)]  # finished, nothing left of its own
         self.unreadable += [(w.name, bases[w.head][1]) for w in rest if not bases[w.head][0]]
         self._blobs: dict[tuple[str, str], str] = {}
         self._mine: dict[tuple[str, str], FileDiff] = {}
@@ -139,7 +145,7 @@ class Repo:
     def their_paths(self, o: Other) -> list[str]:
         """Every path the other worktree may have changed; the diff of a single path decides."""
         runs = []
-        if o.wt.head != o.merge_base:
+        if o.wt.head != o.merge_base and not o.merged:
             runs.append(([*DIFF, "--name-only", "-z", o.merge_base, o.wt.head], self.me.path, 0))
         if not o.gone:
             runs.append((["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"], o.wt.path, 3))
@@ -154,11 +160,23 @@ class Repo:
 
     def load_blobs(self, path: str) -> None:
         """The path's blob id in each merge base: lets _diff skip git for unchanged files."""
-        bases = {o.merge_base for o in self.others}
-        for base, r in zip(bases, _parallel(lambda b: git.run(["rev-parse", "--verify", "--quiet", f"{b}:{path}"], self.me.path), bases)):
-            self._blobs[base, path] = r.out.strip() if r.ok else ""
+        at = sorted({o.merge_base for o in self.others} | {o.wt.head for o in self.others if o.merged})
+        if "\n" in path:
+            return
+        r = git.run(["cat-file", "--batch-check"], self.me.path, stdin="".join(f"{c}:{path}\n" for c in at))
+        lines = r.out.splitlines()
+        if r.ok and len(lines) == len(at):
+            for c, line in zip(at, lines):
+                self._blobs[c, path] = "" if line.endswith(" missing") else line.split(" ")[0]
+
+    def _same(self, commit: str, path: str, root: str) -> bool:
+        """The file in this folder is exactly what the commit has. False when not known."""
+        blob, full = self._blobs.get((commit, path)), os.path.join(root, path)  # "" = commit has no such file
+        return bool(blob) and _blob_id(full, len(blob)) == blob or blob == "" and not os.path.lexists(full)
 
     def their_diff(self, o: Other, path: str) -> FileDiff | None:
+        if o.merged and self._same(o.wt.head, path, o.wt.path):
+            return None  # its change came in through the base branch, which is compared on its own
         return self._diff(o.merge_base, path, o.wt.path, o.wt.name) if not o.gone else \
             self._diff(o.merge_base, path, self.me.path, o.wt.name, o.wt.head)
 
@@ -169,10 +187,9 @@ class Repo:
         return self._mine[key]
 
     def _diff(self, base: str, path: str, cwd: str, who: str, head: str | None = None) -> FileDiff | None:
-        blob = self._blobs.get((base, path))  # "" = not in the merge base, None = not looked up
-        full = os.path.join(cwd, path)
-        if not head and (blob and _blob_id(full, len(blob)) == blob or blob == "" and not os.path.lexists(full)):
+        if not head and self._same(base, path, cwd):
             return None
+        blob, full = self._blobs.get((base, path)), os.path.join(cwd, path)
         r = git.run([*DIFF, "-U0", base, *([head] if head else []), "--", f":(top,literal){path}"], cwd)
         if not r.ok:
             self.unreadable.append((who, r.err_line))
@@ -193,14 +210,6 @@ class Repo:
         return r.ok and bool(r.out)
 
 
-def _parallel(fn, items):
-    items = list(items)
-    if len(items) < 2:
-        return [fn(i) for i in items]
-    with ThreadPoolExecutor(8) as pool:
-        return list(pool.map(fn, items))
-
-
 def _merge_bases(me: Worktree, others: list[Worktree]) -> dict[str, tuple[str, str]]:
     """head -> (merge base, error). Two commits never change their merge base, so it is cached."""
     path = _path("", "merge-bases.json")
@@ -209,7 +218,7 @@ def _merge_bases(me: Worktree, others: list[Worktree]) -> dict[str, tuple[str, s
     heads = {w.head for w in others} - {me.head}
     out |= {h: (cache[f"{me.head} {h}"], "") for h in heads if f"{me.head} {h}" in cache}
     todo = sorted(heads - out.keys())
-    for h, r in zip(todo, _parallel(lambda h: git.run(["merge-base", me.head, h], me.path), todo)):
+    for h, r in zip(todo, git.parallel(lambda h: git.run(["merge-base", me.head, h], me.path), todo)):
         out[h] = (r.out.strip(), "") if r.ok else ("", r.err.strip() or "no common history")
         if r.ok:
             cache[f"{me.head} {h}"] = out[h][0]
@@ -288,7 +297,7 @@ def planned_spans(tool: str, ti: dict, path: str) -> list[Span]:
 # --- messages: facts, not orders (orders read like a prompt injection) ------------------
 
 def _what(repo: Repo, o: Other, path: str, d: FileDiff, mine: FileDiff, spans: list[Span]) -> str:
-    who = f"worktree {o.wt.name}" + ("" if o.gone else f" ({o.wt.path})")
+    who = f"branch {o.wt.name}" if o.gone else f"worktree {o.wt.name} ({o.wt.path})"
     how = "not committed yet" if repo.uncommitted(o, path) else "committed"
     if d.kind == "created":
         return f"{who} also created {path} ({how})"
@@ -299,7 +308,7 @@ def _what(repo: Repo, o: Other, path: str, d: FileDiff, mine: FileDiff, spans: l
 
 def _list(repo: Repo, found: list[tuple]) -> str:
     more = f"; and {len(found) - MAX_LISTED} more" if len(found) > MAX_LISTED else ""
-    return "; ".join(_parallel(lambda f: _what(repo, *f), found[:MAX_LISTED])) + more
+    return "; ".join(git.parallel(lambda f: _what(repo, *f), found[:MAX_LISTED])) + more
 
 
 def _emit(event: dict, **fields) -> dict:
@@ -327,7 +336,7 @@ def pre_file(event: dict, note: dict) -> dict | None:
     if repo.ignored(path):
         return None
     repo.load_blobs(path)
-    theirs = [(o, d) for o, d in zip(repo.others, _parallel(lambda o: repo.their_diff(o, path), repo.others)) if d and d.hunks]
+    theirs = [(o, d) for o, d in zip(repo.others, git.parallel(lambda o: repo.their_diff(o, path), repo.others)) if d and d.hunks]
     if not theirs:
         return _unreadable(event, repo, note)
     spans = planned_spans(tool, ti, full)
@@ -392,7 +401,7 @@ def pre_bash(event: dict, note: dict) -> dict | None:
         return None
     note["worktree"] = repo.me.name
     contested: dict[str, list[Other]] = {}
-    for o, paths in zip(repo.others, _parallel(repo.their_paths, repo.others)):
+    for o, paths in zip(repo.others, git.parallel(repo.their_paths, repo.others)):
         for p in paths:
             contested.setdefault(p, []).append(o)
     if not contested:
@@ -470,7 +479,7 @@ def post_bash(event: dict, note: dict) -> dict | None:
                 out.append((o, path, d, mine, hit, [h.new for h in new]))
         return out
 
-    found = [f for fs in _parallel(check, changed.items()) for f in fs]
+    found = [f for fs in git.parallel(check, changed.items()) for f in fs]
     if not found:
         return None
     with session(event) as told:

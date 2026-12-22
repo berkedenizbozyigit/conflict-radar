@@ -44,6 +44,20 @@ def _parse_numstat(text: str) -> dict[str, tuple[int, int]]:
     return out
 
 
+def _committed_only(c: WorktreeChanges, repo: str, fail) -> WorktreeChanges:
+    span = [c.merge_base, c.head]
+    res = [git.run([*RENAMES, *a, *span], repo) for a in (["--name-status", "-z"], ["--numstat", "-z"], ["-U0"])]
+    bad = next((r for r in res if not r.ok), None)
+    if bad:
+        return fail(bad.err_line)
+    stats, ranges = _parse_numstat(res[1].out), parse_unified_zero(res[2].out)
+    for path, (letter, renamed_to) in _parse_name_status(res[0].out).items():
+        added, deleted = stats.get(path, (0, 0))
+        c.files[path] = FileChange(path, letter, "committed", ranges.get(path), added, deleted, renamed_to=renamed_to)
+    c.rev = c.head
+    return c
+
+
 MAX_COUNT_BYTES = 32 << 20  # bigger untracked files become `unknown` instead of being read whole
 
 
@@ -65,21 +79,36 @@ def _count_lines(path: str) -> int:
     return n + (last != b"\n")
 
 
-def collect(wt: Worktree, base_commit: str, repo: str) -> WorktreeChanges:
+def _is_clean(wt: Worktree) -> bool:
+    r = git.run(["status", "--porcelain", "-z"], wt.path)
+    return r.ok and not r.out
+
+
+def collect(wt: Worktree, base_commit: str, repo: str, merged: bool = False) -> WorktreeChanges:
+    """`merged`: the base already has every commit of this worktree."""
     c = WorktreeChanges(name=wt.name, path=wt.path, branch=wt.branch, head=wt.head)
 
     def fail(msg):
         c.status, c.error, c.files = "unknown", msg, {}
         return c
 
-    if wt.prunable or not os.path.isdir(wt.path):
-        return fail(f"worktree missing ({wt.prunable or 'path not found'})")
     if not wt.head:
         return fail("worktree has no HEAD")
+    # A deleted folder has no uncommitted work left, so its commits are the whole story. A locked
+    # worktree may just be on a drive that is not mounted: git does not call it prunable, nor do we.
+    c.gone = wt.prunable is not None
+    if not c.gone and not os.path.isdir(wt.path):
+        return fail("worktree missing (path not found)")
+    if merged and (c.gone or _is_clean(wt)):
+        c.merge_base, c.rev = wt.head, wt.head
+        return c
     mb = git.run(["merge-base", base_commit, wt.head], repo)
     if not mb.ok:
         return fail(f"no merge-base with base: {mb.err_line}")
     c.merge_base = mb.out.strip()
+
+    if c.gone:
+        return _committed_only(c, repo, fail)
 
     runs = {
         "status": [*RENAMES, "--name-status", "-z", c.merge_base],   # merge-base -> working tree

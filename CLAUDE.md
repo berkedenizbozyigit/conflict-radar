@@ -7,6 +7,7 @@ before anything is merged, which files will conflict, which are risky, and a mer
 ## Architecture (`src/radar/`)
 - `cli.py`: argparse entry point (`hook` goes to `hookinstall.py`; `--repo`, `--base`, `--json`); exit codes 0/1/2/64.
 - `git.py`: the only place a process is started; never raises on git failure.
+- `base.py`: finds the base branch and which worktrees are already merged into it.
 - `worktrees.py`: parses `git worktree list --porcelain -z`, realpath-normalised.
 - `changes.py`: per-worktree changes since the merge-base (committed, staged, unstaged, untracked; renames keyed by old path).
 - `ranges.py`: line ranges from `git diff -U0`, overlap checks.

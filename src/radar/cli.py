@@ -27,7 +27,8 @@ def main(argv=None) -> int:
                "exit codes: 0 no conflict, 1 conflict, 2 unknown (unreadable source), 64 usage/setup error",
     )
     p.add_argument("--repo", default=".", help="any worktree of the repository (default: .)")
-    p.add_argument("--base", default="main", help="branch the worktrees will merge into (default: main)")
+    p.add_argument("--base", help="branch the worktrees merge into (default: `git config radar.base`, "
+                   "else the one of main/master/dev/develop/trunk that already holds most of their commits)")
     p.add_argument("--json", action="store_true", help="print the JSON report (schema_version 1)")
     p.add_argument("--no-ignore", action="store_true",
                    help="show every changed path, ignoring .radarignore and the built-in defaults")

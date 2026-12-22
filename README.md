@@ -12,19 +12,24 @@ read-only: it never touches refs, the index or working trees. Requires git ≥ 2
 ```sh
 uv run radar                          # repo in the current directory, base: main
 uv run radar --repo /tmp/radar-demo   # path to any worktree of the repo
-uv run radar --base develop           # when the merge target is not main
+uv run radar --base release           # when radar picks the wrong merge target
 uv run radar --json                   # machine-readable JSON (schema_version 1)
 uv run radar --no-ignore              # show every path, .radarignore and defaults included
 ```
 
-For each worktree, radar collects the files changed since its merge-base with `main`,
+For each worktree, radar collects the files changed since its merge-base with the base branch,
 including uncommitted (staged, unstaged, untracked) changes. It then runs a trial merge
 for every pair of worktrees and classifies each file:
 
 - `conflict`: the trial merge conflicts on this file.
 - `risk`: both worktrees changed the file and the merge is clean. Untracked files shared by two worktrees also land here, because they are not part of the trial merge.
 - `safe`: only one worktree changed the file.
-- `unknown`: a source could not be read (deleted worktree, failed git command, an untracked file that is not a regular file or is larger than 32 MiB). Never treated as `safe`.
+- `unknown`: a source could not be read (a locked worktree whose folder is missing, a failed git command, an untracked file that is not a regular file or is larger than 32 MiB). Never treated as `safe`.
+
+The base branch is `--base`, else `git config radar.base`, else whichever of `main`, `master`, `dev`,
+`develop` and `trunk` already holds most of the worktrees' commits. Worktrees whose work is already in
+the base and that have no new edits are skipped. For a worktree whose folder was deleted, its commits
+are compared.
 
 Renames are matched to edits of the old path and shown as `old → new` (`renamed_to` in
 JSON); the trial merge decides between `conflict` and `risk`, and the pair's

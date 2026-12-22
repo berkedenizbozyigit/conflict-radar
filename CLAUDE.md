@@ -5,7 +5,7 @@
 before anything is merged, which files will conflict, which are risky, and a merge order.
 
 ## Architecture (`src/radar/`)
-- `cli.py`: argparse entry point (`--repo`, `--base`, `--json`); exit codes 0/1/2/64.
+- `cli.py`: argparse entry point (`hook` goes to `hookinstall.py`; `--repo`, `--base`, `--json`); exit codes 0/1/2/64.
 - `git.py`: the only place a process is started; never raises on git failure.
 - `worktrees.py`: parses `git worktree list --porcelain -z`, realpath-normalised.
 - `changes.py`: per-worktree changes since the merge-base (committed, staged, unstaged, untracked; renames keyed by old path).
@@ -16,6 +16,8 @@ before anything is merged, which files will conflict, which are risky, and a mer
 - `order.py`: suggested merge order.
 - `report.py`: JSON dict and text table.
 - `model.py`: shared dataclasses. `scan.py`: glue (`scan` reads git, `assemble` is pure).
+- `hook.py`: `radar hook`, run by Claude Code around Edit/Write/Bash. `hunks.py` (half-open line spans, pure) and
+  `shellwrites.py` (which files a command writes, pure) feed it; `hookinstall.py` edits the settings file.
 - `rules/`, `connectors/`: plugin interfaces, intentionally empty.
 - `herdr/mods/conflict-radar/`: Herdr panel (`logic.js` pure and tested, `main.js` the view); install with `scripts/install-herdr.sh`.
 
@@ -27,7 +29,8 @@ before anything is merged, which files will conflict, which are risky, and a mer
 
 ## Rules
 - `unknown` is never `safe`: anything unreadable or unreachable is reported as `unknown`.
-- radar is read-only: no ref, index or working-tree writes.
+- radar is read-only: no ref, index or working-tree writes. Hook state lives in `~/.local/state/radar` (`RADAR_STATE_DIR`).
+- `radar hook` always exits 0 (2 would block the agent), never returns `allow`, and words messages as facts, not orders.
 - No runtime dependencies; only the stdlib and the `git` binary (>= 2.38).
 - Everything is in English: code, comments, docs, commit messages.
 - Test first, then code: write the failing test, show it red, then fix.

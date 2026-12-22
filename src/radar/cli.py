@@ -16,10 +16,15 @@ class _Parser(argparse.ArgumentParser):
 
 
 def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["hook"]:
+        from radar.hookinstall import main as hook_main  # not loaded for a normal scan
+        return hook_main(argv[1:])
     p = _Parser(
         prog="radar",
         description="Pre-merge conflict radar for parallel git worktrees. Read-only.",
-        epilog="exit codes: 0 no conflict, 1 conflict, 2 unknown (unreadable source), 64 usage/setup error",
+        epilog="`radar hook --help`: warn Claude Code before it edits contested lines. "
+               "exit codes: 0 no conflict, 1 conflict, 2 unknown (unreadable source), 64 usage/setup error",
     )
     p.add_argument("--repo", default=".", help="any worktree of the repository (default: .)")
     p.add_argument("--base", default="main", help="branch the worktrees will merge into (default: main)")

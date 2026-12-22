@@ -242,3 +242,11 @@ test("ignoredNote lists the worktrees with ignored paths, or null", () => {
   r.worktrees[2].ignored = 3;
   assert.equal(ignoredNote(r), "Ignored by .radarignore: agent/auth 1, agent/export 3");
 });
+
+test("orderRows: conflicts with the base come first, long lists are cut", () => {
+  const r = structuredClone(DEMO);
+  r.base = { ...r.base, ref: "dev" };
+  r.merge_order[0].base_conflicts = ["a", "b", "c", "d", "e"];
+  r.merge_order[0].blocked_by = [];
+  assert.equal(orderRows(r)[0].after, "now, with dev: a, b, c +2 more");
+});

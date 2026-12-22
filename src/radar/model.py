@@ -94,6 +94,7 @@ class OrderEntry:
     diff_lines: int
     unknown_worktree: bool
     blocked_by: list[tuple[str, list[str]]]
+    base_conflicts: tuple[str, ...] = ()  # conflicts with the base branch as it is now
 
 
 @dataclass(frozen=True)

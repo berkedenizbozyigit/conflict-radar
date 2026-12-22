@@ -6,7 +6,7 @@ from itertools import combinations
 from radar import git
 from radar.base import find_base
 from radar.changes import collect
-from radar.classify import aggregate_files, classify_pair
+from radar.classify import aggregate_files, classify_base, classify_pair
 from radar.connectors import CONNECTORS
 from radar.connectors import collect as collect_signals
 from radar.ignore import NONE, Ignore, IgnoreError
@@ -49,12 +49,20 @@ def assemble(repo, base_ref, base_commit, worktrees: list[WorktreeChanges], merg
         worktrees = [_without_ignored(w, hidden) for w in worktrees]
     participants = [w for w in worktrees if w.status != "ok" or w.files]  # clean worktrees can't collide
     skipped = MergeResult("unknown", {}, "worktree unknown")
+    # Behind the base: compare with it once, and do not blame other worktrees for what it changed.
+    base = WorktreeChanges(name=base_ref, path=repo, branch=base_ref, head=base_commit, rev=base_commit)
+    behind = [w for w in participants if w.status == "ok" and w.merge_base != base_commit]
+    base_pairs = [classify_base(w, base_ref, m) for w, m in zip(behind, git.parallel(lambda w: merge_fn(w, base), behind))]
+    with_base = {p.a: frozenset(f.path for f in p.files if f.status == "conflict") for p in base_pairs}
+    base_pairs = [p for p in base_pairs if p.files]
+    none = frozenset()
     couples = list(combinations(participants, 2))
     merges = git.parallel(lambda p: merge_fn(*p) if p[0].status == p[1].status == "ok" else skipped, couples)
-    pairs = [classify_pair(a, b, m, rules) for (a, b), m in zip(couples, merges)]
+    pairs = [classify_pair(a, b, m, rules, with_base.get(a.name, none) | with_base.get(b.name, none)) for (a, b), m in zip(couples, merges)]
+    pairs = base_pairs + pairs
     return Report(
         repo=repo, base_ref=base_ref, base_commit=base_commit, worktrees=worktrees, pairs=pairs,
-        files=aggregate_files(participants, pairs), order=merge_order(participants, pairs),
+        files=aggregate_files(participants, pairs), order=merge_order(participants, pairs, base_ref),
         rules=[r.id for r in rules], connectors=collect_signals(connectors, worktrees),
         ignore=tuple(ignore.lines),
     )

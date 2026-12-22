@@ -47,9 +47,13 @@ export function statusColor(status, t) {
 export function orderRows(report) {
   const order = report.merge_order ?? [];
   const rank = (branch) => order.find((o) => o.branch === branch)?.rank ?? "?";
+  const some = (paths) => paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` +${paths.length - 3} more` : "");
   return order.map((o) => ({
     rank: o.rank, branch: o.branch,
-    after: o.blocked_by.map((b) => `after #${rank(b.branch)}: ${b.paths.join(", ")}`).join("; "),
+    after: [
+      ...(o.base_conflicts?.length ? [`now, with ${report.base?.ref ?? "base"}: ${some(o.base_conflicts)}`] : []),
+      ...o.blocked_by.map((b) => `after #${rank(b.branch)}: ${some(b.paths)}`),
+    ].join("; "),
   }));
 }
 

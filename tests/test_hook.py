@@ -206,6 +206,15 @@ class Cases(Base):
         self.assertIn("worktree main", self.text(out))
         self.assertNotIn("agent/b", self.text(out))
 
+    def test_open_worktree_carrying_the_base_version_is_not_named(self):
+        self.finish(self.b, 3)
+        c = add_worktree(self.repo, "agent/c")
+        write(c, "other.txt", "x\n")
+        commit_all(c, "c")
+        out = self.text(self.edit(self.a, "f.txt", "line 3\n", "x\n"))
+        self.assertIn("worktree main", out)
+        self.assertNotIn("agent/c", out)
+
     def test_base_checked_out_nowhere_still_counts(self):
         self.finish(self.b, 3)
         git(self.repo, "checkout", "-q", "-b", "scratch", "HEAD~1")

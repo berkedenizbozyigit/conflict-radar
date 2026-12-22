@@ -35,6 +35,9 @@ Renames are matched to edits of the old path and shown as `old → new` (`rename
 JSON); the trial merge decides between `conflict` and `risk`, and the pair's
 `ranges_approx` is set because rename detection is a similarity guess.
 
+A worktree that is behind is also merged with the base branch on trial. A conflict there is reported
+once, against the base, and not blamed on other worktrees that merely contain the newer base.
+
 Suggested merge order: fewest conflicts first, then smallest diff, ties broken by
 branch name.
 

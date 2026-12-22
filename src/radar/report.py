@@ -52,6 +52,7 @@ def to_dict(r: Report) -> dict:
         "merge_order": [
             {"rank": o.rank, "branch": o.name, "conflicts": o.conflicts, "risks": o.risks,
              "unknowns": o.unknowns, "diff_lines": o.diff_lines,
+             "base_conflicts": list(o.base_conflicts),
              "blocked_by": [{"branch": b, "paths": ps} for b, ps in o.blocked_by]}
             for o in r.order
         ],
@@ -66,6 +67,11 @@ def to_dict(r: Report) -> dict:
 def _safe(s: str) -> str:
     """Escape control chars (C0, C1, ESC) so file names or git messages can't drive the terminal."""
     return s if s.isprintable() else "".join(c if c.isprintable() else repr(c)[1:-1] for c in s)
+
+
+def _some(paths, limit: int = 3) -> str:
+    more = f" +{len(paths) - limit} more" if len(paths) > limit else ""
+    return ", ".join(paths[:limit]) + more
 
 
 def _cols(rows: list[list[str]]) -> list[str]:
@@ -114,8 +120,10 @@ def render_table(r: Report) -> str:
             notes.append("worktree unknown: check before merging")
         if i + 1 < len(r.order) and key(o) == key(r.order[i + 1]):
             notes.append("(tie broken by name)")
+        if o.base_conflicts:
+            notes.append(f"-> now, with {r.base_ref}: {_some(o.base_conflicts)} conflicts")
         if o.blocked_by:
-            notes.append("-> " + "; ".join(f"after #{rank_of[b]}: {', '.join(ps)} conflicts" for b, ps in o.blocked_by))
+            notes.append("-> " + "; ".join(f"after #{rank_of[b]}: {_some(ps)} conflicts" for b, ps in o.blocked_by))
         rows.append([f"{o.rank}.", o.name, stats, "  ".join(notes)])
     out += _cols(rows)
 

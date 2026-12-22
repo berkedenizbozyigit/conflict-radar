@@ -139,6 +139,7 @@ class Repo:
         self.others = [Other(w, bases[w.head][0], w.head in merged) for w in rest if bases[w.head][0]]
         self.others = [o for o in self.others if not (o.merged and o.gone)]  # finished, nothing left of its own
         self.unreadable += [(w.name, bases[w.head][1]) for w in rest if not bases[w.head][0]]
+        self.base = base.commit if base else None
         self._blobs: dict[tuple[str, str], str] = {}
         self._mine: dict[tuple[str, str], FileDiff] = {}
 
@@ -160,7 +161,8 @@ class Repo:
 
     def load_blobs(self, path: str) -> None:
         """The path's blob id in each merge base: lets _diff skip git for unchanged files."""
-        at = sorted({o.merge_base for o in self.others} | {o.wt.head for o in self.others if o.merged})
+        at = sorted({o.merge_base for o in self.others} | {o.wt.head for o in self.others if o.merged or o.gone}
+                    | ({self.base} if self.base else set()))
         if "\n" in path:
             return
         r = git.run(["cat-file", "--batch-check"], self.me.path, stdin="".join(f"{c}:{path}\n" for c in at))
@@ -177,6 +179,10 @@ class Repo:
     def their_diff(self, o: Other, path: str) -> FileDiff | None:
         if o.merged and self._same(o.wt.head, path, o.wt.path):
             return None  # its change came in through the base branch, which is compared on its own
+        if self.base and o.wt.head != self.base:  # same for an open worktree that carries the base's version
+            blob = self._blobs.get((self.base, path))
+            if (blob is not None and self._blobs.get((o.wt.head, path)) == blob) if o.gone else self._same(self.base, path, o.wt.path):
+                return None
         return self._diff(o.merge_base, path, o.wt.path, o.wt.name) if not o.gone else \
             self._diff(o.merge_base, path, self.me.path, o.wt.name, o.wt.head)
 

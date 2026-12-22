@@ -189,6 +189,27 @@ class FinishedWork(Base):
         self.assertEqual([(f["path"], f["status"]) for f in d["files"]], [("f.txt", "safe")])
         self.assertEqual([o["branch"] for o in d["merge_order"]], ["open/a"])
 
+    def test_conflict_with_the_base_is_not_blamed_on_others(self):
+        """framefoundry: a 13-line worktree on top of dev was charged with 30 conflicts dev had with an old one."""
+        git(self.repo, "worktree", "add", "-q", "-b", "open/old", ".worktrees/old", "main")
+        old = os.path.join(self.repo, ".worktrees", "old")
+        edit_line(old, "f.txt", 2, "old")
+        commit_all(old, "old")
+        write(self.open, "g.txt", "x\n")
+        git(self.open, "checkout", "-q", "dev", "--", "f.txt")  # open/a now only adds g.txt
+        commit_all(self.open, "g")
+        code, d = self.scan_json(self.repo)
+        self.assertEqual(code, 1)
+        self.assertEqual({f["path"]: (f["status"], f["worktrees"]) for f in d["files"]},
+                         {"f.txt": ("conflict", ["dev", "open/old"]), "g.txt": ("safe", ["open/a"])})
+        self.assertEqual([(o["branch"], o["conflicts"], o["base_conflicts"], o["blocked_by"]) for o in d["merge_order"]],
+                         [("open/a", 0, [], []), ("open/old", 1, ["f.txt"], [])])
+        self.assertIn("now, with dev: f.txt conflicts", run_cli("--repo", self.repo)[1])
+        write(self.repo, "note.txt", "dirty dev\n")  # must not change who conflicts, nor put dev in the order
+        d2 = self.scan_json(self.repo)[1]
+        self.assertEqual([o["branch"] for o in d2["merge_order"]], ["open/a", "open/old"])
+        self.assertEqual(d2["summary"], {"conflict": 1, "risk": 0, "safe": 2, "unknown": 0})
+
     def test_config_and_flag_win(self):
         git(self.repo, "config", "radar.base", "main")
         self.assertEqual(self.scan_json(self.repo)[1]["base"]["ref"], "main")

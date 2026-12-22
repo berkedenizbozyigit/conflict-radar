@@ -30,12 +30,31 @@ def _builtin(path, a, b, merge: MergeResult, conflicts: dict[str, str]):
     return "risk", ov, f"lines {fmt_ranges(fa.ranges)} vs {fmt_ranges(fb.ranges)}; merged cleanly"
 
 
-def classify_pair(a: WorktreeChanges, b: WorktreeChanges, merge: MergeResult, rules=()) -> PairResult:
+def classify_base(w: WorktreeChanges, base_ref: str, merge: MergeResult) -> PairResult:
+    """The worktree against what the base branch got since it forked. Only trouble is listed."""
+    if merge.status == "unknown":
+        files = [PairFile(p, "unknown", [], f"trial merge with {base_ref} failed: {merge.error}") for p in sorted(w.files)]
+    else:
+        old = {f.renamed_to: f.path for f in w.files.values() if f.renamed_to}
+        files = [PairFile(p, "conflict", [], f"{base_ref} changed it too, already merged; merge-tree {kind}",
+                          w.files[p].renamed_to if p in w.files else None)
+                 for p, kind in sorted({old.get(p, p): k for p, k in merge.conflicts.items()}.items())]
+    return PairResult(w.name, base_ref, merge.status, True, files)
+
+
+def classify_pair(a: WorktreeChanges, b: WorktreeChanges, merge: MergeResult, rules=(),
+                  with_base: frozenset[str] = frozenset()) -> PairResult:
+    """`with_base`: paths where a or b already conflicts with the base branch. When the other side did
+    not change such a path itself, it only carries the base's version: not a conflict of this pair."""
     # merge-tree reports a rename/edit conflict under the new name; we key renames by the old one.
     alias = {f.renamed_to: f.path for w in (a, b) for f in w.files.values() if f.renamed_to}
     conflicts = {}
     for p, kind in merge.conflicts.items():
-        conflicts.setdefault(alias.get(p, p), kind)
+        p = alias.get(p, p)
+        if p not in with_base or (p in a.files and p in b.files):
+            conflicts.setdefault(p, kind)
+    if merge.status == "conflict" and not conflicts:
+        merge = MergeResult("clean", {})
 
     if a.status != "ok" or b.status != "ok":
         paths = sorted(a.files.keys() | b.files.keys())  # an unknown side contributes none

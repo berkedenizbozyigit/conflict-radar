@@ -35,7 +35,14 @@ class WorktreeChanges:
     rev: str | None = None          # commit fed to merge-tree (HEAD, or a `stash create` commit)
     files: dict[str, FileChange] = field(default_factory=dict)
     gone: bool = False              # folder deleted: only its commits are left to compare
+    landed: float | None = None     # share of its added lines the base already has; None = too few to tell
+    patch: str = field(default="", repr=False)
     ignored: int = 0                # changed paths left out by .radarignore
+
+    @property
+    def finished(self) -> bool:
+        """All of its work is in the base already, just not through its own commits."""
+        return self.landed == 1.0
 
     @property
     def added(self) -> int:

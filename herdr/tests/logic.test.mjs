@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  stateFromRun, counts, rows, statusColor, orderRows, ignoredNote, diffPaths, diffArgv,
+  stateFromRun, counts, rows, statusColor, orderRows, ignoredNote, finishedNote, diffPaths, diffArgv,
   agentsIn, notifyMessage, hiddenIn, dialogProps, notifyView, SETUP_COMMAND,
 } from "../mods/conflict-radar/logic.js";
 
@@ -249,4 +249,13 @@ test("orderRows: conflicts with the base come first, long lists are cut", () => 
   r.merge_order[0].base_conflicts = ["a", "b", "c", "d", "e"];
   r.merge_order[0].blocked_by = [];
   assert.equal(orderRows(r)[0].after, "now, with dev: a, b, c +2 more");
+});
+
+test("finishedNote lists only complete matches", () => {
+  const r = structuredClone(DEMO);
+  assert.equal(finishedNote(r), null);
+  r.base = { ...r.base, ref: "dev" };
+  r.worktrees[1].landed = 1;
+  r.worktrees[2].landed = 0.98;
+  assert.equal(finishedNote(r), "Already in dev: agent/auth");
 });

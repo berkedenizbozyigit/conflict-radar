@@ -215,6 +215,19 @@ class Cases(Base):
         self.assertIn("worktree main", out)
         self.assertNotIn("agent/c", out)
 
+    def test_work_that_landed_through_another_commit_is_not_named(self):
+        feature = "".join(f"const feature{i} = compute({i})\n" for i in range(8))
+        write(self.b, "f.txt", feature + lines(20))       # b never committed it
+        out = self.edit(self.a, "f.txt", "line 1\n", "x\n", sid="before")
+        self.assertIn("agent/b", self.text(out))
+        write(self.repo, "f.txt", feature + lines(20))    # main got it as a squash
+        commit_all(self.repo, "squash")
+        out = self.text(self.edit(self.a, "f.txt", "line 1\n", "x\n", sid="after"))
+        self.assertIn("worktree main", out)
+        self.assertNotIn("agent/b", out)
+        git(self.a, "merge", "-q", "main")
+        self.assertIsNone(self.edit(self.a, "f.txt", "line 1\n", "x\n", sid="synced"))
+
     def test_base_checked_out_nowhere_still_counts(self):
         self.finish(self.b, 3)
         git(self.repo, "checkout", "-q", "-b", "scratch", "HEAD~1")

@@ -11,8 +11,10 @@ from radar.connectors import CONNECTORS
 from radar.connectors import collect as collect_signals
 from radar.ignore import NONE, Ignore, IgnoreError
 from radar.ignore import load as load_ignore
+from radar.landed import measure
 from radar.merge import trial_merge
-from radar.model import MergeResult, Report, WorktreeChanges
+from radar.migrations import clashes, parse
+from radar.model import MergeResult, PairResult, Report, WorktreeChanges
 from radar.order import merge_order
 from radar.rules import RULES
 from radar.worktrees import parse_porcelain_z
@@ -34,8 +36,20 @@ def _filter_merge(merge: MergeResult, hidden) -> MergeResult:
     return MergeResult("conflict", left) if left else MergeResult("clean", {})
 
 
+def _join(pairs: list[PairResult], extra: list[PairResult]) -> list[PairResult]:
+    """Add findings to the pair they belong to: one PairResult per two names, one row per path."""
+    out = {(p.a, p.b): p for p in pairs}
+    for e in extra:
+        key = (e.a, e.b)
+        have = out.get(key)
+        new = {f.path for f in e.files}
+        out[key] = dataclasses.replace(have, files=e.files + [f for f in have.files if f.path not in new]) if have else e
+    return list(out.values())
+
+
 def assemble(repo, base_ref, base_commit, worktrees: list[WorktreeChanges], merge_fn,
-             rules=None, connectors=None, ignore: Ignore = NONE) -> Report:
+             rules=None, connectors=None, ignore: Ignore = NONE,
+             base_paths=()) -> Report:
     rules = RULES if rules is None else rules
     connectors = CONNECTORS if connectors is None else connectors
     if ignore.patterns:
@@ -47,7 +61,7 @@ def assemble(repo, base_ref, base_commit, worktrees: list[WorktreeChanges], merg
         raw_merge = merge_fn
         merge_fn = lambda a, b: _filter_merge(raw_merge(a, b), hidden)
         worktrees = [_without_ignored(w, hidden) for w in worktrees]
-    participants = [w for w in worktrees if w.status != "ok" or w.files]  # clean worktrees can't collide
+    participants = [w for w in worktrees if w.status != "ok" or w.files and not w.finished]  # clean worktrees can't collide
     skipped = MergeResult("unknown", {}, "worktree unknown")
     # Behind the base: compare with it once, and do not blame other worktrees for what it changed.
     base = WorktreeChanges(name=base_ref, path=repo, branch=base_ref, head=base_commit, rev=base_commit)
@@ -59,7 +73,7 @@ def assemble(repo, base_ref, base_commit, worktrees: list[WorktreeChanges], merg
     couples = list(combinations(participants, 2))
     merges = git.parallel(lambda p: merge_fn(*p) if p[0].status == p[1].status == "ok" else skipped, couples)
     pairs = [classify_pair(a, b, m, rules, with_base.get(a.name, none) | with_base.get(b.name, none)) for (a, b), m in zip(couples, merges)]
-    pairs = base_pairs + pairs
+    pairs = _join(base_pairs + pairs, clashes(participants, base_ref, base_paths))
     return Report(
         repo=repo, base_ref=base_ref, base_commit=base_commit, worktrees=worktrees, pairs=pairs,
         files=aggregate_files(participants, pairs), order=merge_order(participants, pairs, base_ref),
@@ -92,5 +106,9 @@ def scan(repo_dir: str, base: str | None = None, rules=None, connectors=None, us
         raise ScanError(str(e)) from e
 
     changes = git.parallel(lambda w: collect(w, base_commit, repo_dir, found.has(w.head)), [w for w in all_wts if not w.bare])
+    if use_ignore:  # --no-ignore shows everything, finished worktrees too
+        measure(changes, base_commit, repo_dir)
+    numbered = any(parse(f.renamed_to or f.path) for w in changes for f in w.files.values())
+    base_paths = git.nul_split(git.run(["ls-tree", "-r", "-z", "--name-only", "--full-tree", base_commit], repo_dir).out) if numbered else []
     return assemble(all_wts[0].path, base, base_commit, changes,
-                    lambda a, b: trial_merge(repo_dir, a.rev, b.rev), rules, connectors, ignore)
+                    lambda a, b: trial_merge(repo_dir, a.rev, b.rev), rules, connectors, ignore, base_paths)

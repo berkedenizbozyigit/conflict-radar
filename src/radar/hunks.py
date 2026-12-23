@@ -25,6 +25,7 @@ class Hunk:
 class FileDiff:
     kind: str = "changed"           # changed | created | deleted
     hunks: list[Hunk] = field(default_factory=list)
+    patch: str = field(default="", repr=False)
 
     @property
     def old_spans(self) -> list[Span]:

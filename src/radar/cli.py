@@ -31,7 +31,8 @@ def main(argv=None) -> int:
                    "else the one of main/master/dev/develop/trunk that already holds most of their commits)")
     p.add_argument("--json", action="store_true", help="print the JSON report (schema_version 1)")
     p.add_argument("--no-ignore", action="store_true",
-                   help="show every changed path, ignoring .radarignore and the built-in defaults")
+                   help="show every changed path: no .radarignore, no built-in defaults, "
+                        "and worktrees whose work is already in the base are compared too")
     p.add_argument("--version", action="version", version=f"radar {__version__}")
     try:
         args = p.parse_args(argv)

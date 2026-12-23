@@ -22,6 +22,7 @@ including uncommitted (staged, unstaged, untracked) changes. It then runs a tria
 for every pair of worktrees and classifies each file:
 
 - `conflict`: the trial merge conflicts on this file.
+- `conflict` is also used for two different new migrations with the same number (`migrations/0021_a.sql` and `0021_b.sql`, in two worktrees or in a worktree and the base). Git merges them cleanly; the database does not.
 - `risk`: both worktrees changed the file and the merge is clean. Untracked files shared by two worktrees also land here, because they are not part of the trial merge.
 - `safe`: only one worktree changed the file.
 - `unknown`: a source could not be read (a locked worktree whose folder is missing, a failed git command, an untracked file that is not a regular file or is larger than 32 MiB). Never treated as `safe`.
@@ -30,6 +31,11 @@ The base branch is `--base`, else `git config radar.base`, else whichever of `ma
 `develop` and `trunk` already holds most of the worktrees' commits. Worktrees whose work is already in
 the base and that have no new edits are skipped. For a worktree whose folder was deleted, its commits
 are compared.
+
+Work often reaches the base through other commits (squash merge, cherry-pick, a redo). When the base
+already has every line a worktree added, and at least five telling ones, radar marks it
+`already in dev (skipped)`. Below 100% it is still compared and the share is shown. This compares
+content and is not proof: look before you delete such a worktree. `--no-ignore` compares them anyway.
 
 Renames are matched to edits of the old path and shown as `old → new` (`renamed_to` in
 JSON); the trial merge decides between `conflict` and `risk`, and the pair's

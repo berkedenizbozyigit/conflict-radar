@@ -25,6 +25,7 @@ from radar import git, ignore
 from radar.base import find_base
 from radar.hunks import (END, FileDiff, Span, changed_spans, covered, created, fmt, from_base, merge_spans, parse_diff,
                          to_base, touches)
+from radar.landed import file_landed
 from radar.shellwrites import read_only, written_paths
 from radar.worktrees import Worktree, parse_porcelain_z
 
@@ -183,8 +184,13 @@ class Repo:
             blob = self._blobs.get((self.base, path))
             if (blob is not None and self._blobs.get((o.wt.head, path)) == blob) if o.gone else self._same(self.base, path, o.wt.path):
                 return None
-        return self._diff(o.merge_base, path, o.wt.path, o.wt.name) if not o.gone else \
+        d = self._diff(o.merge_base, path, o.wt.path, o.wt.name) if not o.gone else \
             self._diff(o.merge_base, path, self.me.path, o.wt.name, o.wt.head)
+        if d and d.patch and self.base and o.wt.head != self.base:
+            r = git.run(["cat-file", "blob", f"{self.base}:{path}"], self.me.path)
+            if r.ok and file_landed(path, d.patch, r.out):
+                return None  # finished elsewhere (squash, redo): the base is compared on its own
+        return d
 
     def my_diff(self, o: Other, path: str) -> FileDiff:
         key = (o.merge_base, path)
@@ -201,6 +207,8 @@ class Repo:
             self.unreadable.append((who, r.err_line))
             return None
         d = parse_diff(r.out).get(path)
+        if d:
+            d.patch = r.out
         if d or head or blob:
             return d
         r = git.run(["ls-files", "--others", "--exclude-standard", "-z", "--", f":(top,literal){path}"], cwd)

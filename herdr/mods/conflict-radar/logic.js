@@ -63,6 +63,12 @@ export function ignoredNote(report) {
   return hit.length ? `Ignored by .radarignore: ${hit.map((w) => `${w.name} ${w.ignored}`).join(", ")}` : null;
 }
 
+/** Worktrees whose work the base already has: skipped by radar, safe to clean up after a look. */
+export function finishedNote(report) {
+  const done = report.worktrees.filter((w) => w.landed === 1).map((w) => w.name);
+  return done.length ? `Already in ${report.base?.ref ?? "base"}: ${done.join(", ")}` : null;
+}
+
 /** The file on each side, by that worktree's own entry: a rename uses its new name, a delete /dev/null. */
 export function diffPaths(report, row) {
   const side = (name) => {

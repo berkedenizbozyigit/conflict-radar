@@ -51,6 +51,7 @@ def _committed_only(c: WorktreeChanges, repo: str, fail) -> WorktreeChanges:
     if bad:
         return fail(bad.err_line)
     stats, ranges = _parse_numstat(res[1].out), parse_unified_zero(res[2].out)
+    c.patch = res[2].out
     for path, (letter, renamed_to) in _parse_name_status(res[0].out).items():
         added, deleted = stats.get(path, (0, 0))
         c.files[path] = FileChange(path, letter, "committed", ranges.get(path), added, deleted, renamed_to=renamed_to)
@@ -126,6 +127,7 @@ def collect(wt: Worktree, base_commit: str, repo: str, merged: bool = False) -> 
 
     stats = _parse_numstat(res["numstat"].out)
     ranges = parse_unified_zero(res["patch"].out)
+    c.patch = res["patch"].out
     layers = {k: set(git.nul_split(res[k].out)) for k in ("unstaged", "staged")}
 
     for path, (letter, renamed_to) in _parse_name_status(res["status"].out).items():

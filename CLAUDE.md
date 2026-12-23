@@ -13,6 +13,8 @@ before anything is merged, which files will conflict, which are risky, and a mer
 - `ranges.py`: line ranges from `git diff -U0`, overlap checks.
 - `merge.py`: trial merges via `git merge-tree --write-tree`.
 - `ignore.py`: `.radarignore` patterns plus built-in defaults (`.claude-flow/`, `.swarm/`); `--no-ignore` turns it off.
+- `landed.py`: is the work in the base already, through other commits? Content evidence, only 100% counts.
+- `migrations.py`: two migrations with the same number.
 - `classify.py`: conflict / risk / safe / unknown per file and pair.
 - `order.py`: suggested merge order.
 - `report.py`: JSON dict and text table.

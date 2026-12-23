@@ -33,7 +33,7 @@ the base and that have no new edits are skipped. For a worktree whose folder was
 are compared.
 
 Work often reaches the base through other commits (squash merge, cherry-pick, a redo). When the base
-already has every line a worktree added, and at least five telling ones, radar marks it
+has, or had since the worktree forked, every line a worktree added, and at least five telling ones, radar marks it
 `already in dev (skipped)`. Below 100% it is still compared and the share is shown. This compares
 content and is not proof: look before you delete such a worktree. `--no-ignore` compares them anyway.
 

@@ -38,6 +38,16 @@ class Landed(Base):
         self.assertIn("already in main (skipped) (dirty)", " ".join(run_cli("--repo", self.repo)[1].split()))
         self.assertIn("agent/x", [o["branch"] for o in self.scan_json(self.repo, "--no-ignore")[1]["merge_order"]])
 
+    def test_landed_then_changed_again_still_counts(self):
+        """framefoundry: dev kept editing merged work, so its current text alone said 83%."""
+        self.land()
+        write(self.repo, "a.ts", FEATURE.replace("compute(", "computeFaster(") + lines(20, "original line"))
+        os.unlink(os.path.join(self.repo, "new.ts"))
+        commit_all(self.repo, "rewritten")
+        self.assertEqual(self.wt(self.scan_json(self.repo)[1])["landed"], 1.0)
+        write(self.w, "new.ts", FEATURE + "const unfinished = true;\n")
+        self.assertLess(self.wt(self.scan_json(self.repo)[1])["landed"], 1)
+
     def test_one_new_line_keeps_it_in(self):
         self.land()
         write(self.w, "new.ts", FEATURE + "const unfinished = true;\n")

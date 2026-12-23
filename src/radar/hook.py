@@ -25,7 +25,7 @@ from radar import git, ignore
 from radar.base import find_base
 from radar.hunks import (END, FileDiff, Span, changed_spans, covered, created, fmt, from_base, merge_spans, parse_diff,
                          to_base, touches)
-from radar.landed import file_landed
+from radar.landed import ever_added, file_landed
 from radar.shellwrites import read_only, written_paths
 from radar.worktrees import Worktree, parse_porcelain_z
 
@@ -188,7 +188,8 @@ class Repo:
             self._diff(o.merge_base, path, self.me.path, o.wt.name, o.wt.head)
         if d and d.patch and self.base and o.wt.head != self.base:
             r = git.run(["cat-file", "blob", f"{self.base}:{path}"], self.me.path)
-            if r.ok and file_landed(path, d.patch, r.out):
+            if r.ok and (file_landed(path, d.patch, r.out) or file_landed(
+                    path, d.patch, r.out, ever_added(o.merge_base, self.base, [path], self.me.path).get(path, set()))):
                 return None  # finished elsewhere (squash, redo): the base is compared on its own
         return d
 

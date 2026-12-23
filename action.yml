@@ -1,0 +1,25 @@
+name: Conflict radar
+description: Comments on a pull request when it conflicts with another open pull request.
+branding:
+  icon: git-merge
+  color: red
+inputs:
+  token:
+    description: Token that can read the repository and write pull request comments.
+    default: ${{ github.token }}
+  comment:
+    description: Write a comment. With "false" the result is only in the job summary.
+    default: "true"
+  fail-on-conflict:
+    description: Fail the check when there is a conflict.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        RADAR_COMMENT: ${{ inputs.comment }}
+        RADAR_FAIL: ${{ inputs.fail-on-conflict }}
+        PYTHONPATH: ${{ github.action_path }}/src
+      run: python3 -P -m radar pr

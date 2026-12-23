@@ -20,6 +20,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["hook"]:
         from radar.hookinstall import main as hook_main  # not loaded for a normal scan
         return hook_main(argv[1:])
+    if argv[:1] == ["pr"]:
+        from radar.pulls import main as pr_main
+        return pr_main(argv[1:])
     p = _Parser(
         prog="radar",
         description="Pre-merge conflict radar for parallel git worktrees. Read-only.",

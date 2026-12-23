@@ -2,6 +2,7 @@ name: conflict radar
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]  # edited: the base branch was changed
 
 permissions:
   contents: read

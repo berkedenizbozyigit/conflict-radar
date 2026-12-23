@@ -128,7 +128,9 @@ when two of them add a migration with the same number.
 ```yaml
 # .github/workflows/conflict-radar.yml
 name: conflict radar
-on: pull_request
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]  # edited: the base branch was changed
 permissions:
   contents: read
   pull-requests: write

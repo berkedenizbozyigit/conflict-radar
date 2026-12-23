@@ -1,20 +1,57 @@
 [![tests](https://github.com/berkedenizbozyigit/conflict-radar/actions/workflows/tests.yml/badge.svg)](https://github.com/berkedenizbozyigit/conflict-radar/actions/workflows/tests.yml)
 
-# Conflict Radar — pre-merge conflict radar for parallel coding agents
+# Conflict Radar
 
-`radar` scans every git worktree in a repository and shows which files will collide
-before anything is merged. It only calls git, has no external dependencies, and is
-read-only: it never touches refs, the index or working trees. Requires git ≥ 2.38
-(`git merge-tree --write-tree`).
+**Know that two branches will conflict while they are still being written.**
+
+![GitHub says a pull request is ready to merge. Below it, Conflict Radar says it conflicts with pull request 1.](docs/pull-request.png)
+
+GitHub is right: this pull request does not conflict with `main`. It conflicts with the *other* open
+one, and nobody tells you until the first of them is merged. With several coding agents working in
+parallel worktrees, that happens a lot.
+
+Radar merges every pair of open branches on trial, uncommitted work included, and speaks up in four places:
+
+| When | Who is told | How |
+|---|---|---|
+| A session starts | the agent | which files other worktrees are changing, before it plans |
+| An edit is about to land on contested lines | the agent | the edit is held once, with the reason |
+| All the time | you | `radar` in a terminal, or a [Herdr](https://herdr.dev) panel |
+| A pull request is opened | the team | the comment above |
+
+It is read-only: it never touches your branches, index or files. No AI, no account, no
+dependencies, only git.
+
+## Start
+
+Needs [uv](https://docs.astral.sh/uv/) and git 2.38 or newer.
+
+```sh
+uv tool install git+https://github.com/berkedenizbozyigit/conflict-radar
+cd your-repo && radar       # what collides right now
+radar hook install          # tell Claude Code before it edits (asks first, keeps a backup)
+```
+
+For pull requests see [GitHub Action](#github-action), for the panel see [Herdr panel](#herdr-panel).
+
+**Is it worth it for you?** Replay your own merges, nothing leaves your machine:
+
+```sh
+curl -sO https://raw.githubusercontent.com/berkedenizbozyigit/conflict-radar/main/scripts/backtest.py
+python3 backtest.py path/to/repo
+```
+
+In two repositories built with parallel agents, 21 of 123 parallel merges (17%) had a real conflict. For 15 of
+those 21, both sides had committed the clash at least 10 minutes before the merge.
 
 ## Usage
 
 ```sh
-uv run radar                          # repo in the current directory, base: main
-uv run radar --repo /tmp/radar-demo   # path to any worktree of the repo
-uv run radar --base release           # when radar picks the wrong merge target
-uv run radar --json                   # machine-readable JSON (schema_version 1)
-uv run radar --no-ignore              # show every path, .radarignore and defaults included
+radar                          # repo in the current directory
+radar --repo /tmp/radar-demo   # path to any worktree of the repo
+radar --base release           # when radar picks the wrong merge target
+radar --json                   # machine-readable JSON (schema_version 1)
+radar --no-ignore              # show every path, .radarignore and defaults included
 ```
 
 For each worktree, radar collects the files changed since its merge-base with the base branch,
@@ -147,6 +184,8 @@ a read-only token: their result is in the job summary instead. Inputs: `comment:
 summary only, `fail-on-conflict: true` to fail the check. No code from a pull request is run.
 
 ## Herdr panel
+
+<img src="docs/panel.png" width="278" alt="Panel: 1 conflict, 1 risk, the files with both worktrees, and a suggested merge order">
 
 `herdr/mods/conflict-radar/` is a panel for the Herdr desktop app. It runs
 `radar --json` in the focused space's repo every 10 seconds while the panel is visible (and on ↻),

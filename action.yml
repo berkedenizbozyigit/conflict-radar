@@ -1,4 +1,4 @@
-name: Conflict radar
+name: Conflict Radar for Pull Requests
 description: Comments on a pull request when it conflicts with another open pull request.
 branding:
   icon: git-merge

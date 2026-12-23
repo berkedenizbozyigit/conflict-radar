@@ -178,4 +178,4 @@ node --test herdr/tests/logic.test.mjs
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). (demo pull request b)

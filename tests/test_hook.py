@@ -302,6 +302,50 @@ class Cases(Base):
         self.assertIn("systemMessage", self.send("not json"))
 
 
+@unittest.skipUnless(git_version() >= (2, 38), "a full scan needs git merge-tree --write-tree")
+class Briefing(Base):
+    def setUp(self):
+        super().setUp()
+        self.demo = make_demo(self.tmp)
+        self.wt = lambda n: os.path.join(self.demo, ".worktrees", n)
+
+    def start(self, cwd):
+        out = self.send({"hook_event_name": "SessionStart", "session_id": "s", "cwd": cwd, "source": "startup"})
+        return out and self.text(out)
+
+    def test_lists_others_and_own_conflicts(self):
+        write(self.wt("export"), "src/csv.ts", "new, not committed\n")
+        text = self.start(self.wt("auth"))
+        self.assertIn("- agent/export, last change just now: package.json, src/csv.ts, src/routes.ts", text)
+        self.assertNotIn("- agent/auth", text)
+        self.assertIn("already conflicts with agent/export in: src/routes.ts", text)
+
+    def test_from_a_subfolder_and_from_main(self):
+        self.assertIn("- agent/export", self.start(os.path.join(self.wt("auth"), "src")))
+        text = self.start(self.demo)
+        self.assertIn("- agent/auth", text)
+        self.assertIn("- agent/export", text)
+        self.assertNotIn("already conflicts", text)
+
+    def test_silent_when_nobody_else_has_open_work(self):
+        repo = make_repo(self.tmp, {"f": "x\n"})
+        a = add_worktree(repo, "agent/a")
+        add_worktree(repo, "agent/b")
+        edit_line(a, "f", 1, "mine")
+        self.assertIsNone(self.start(a))
+        self.assertIsNone(self.start(self.tmp))
+
+    def test_long_lists_are_cut(self):
+        for i in range(20):
+            write(self.wt("export"), f"many/f{i:02}.ts", "x\n")
+        self.assertIn("and 14 more", self.start(self.wt("auth")))
+        self.assertLess(len(self.start(self.wt("auth"))), 1200)
+
+    def test_age(self):
+        from radar.briefing import ago
+        self.assertEqual([ago(s) for s in (5, 60, 7300, 86400 * 16)], ["just now", "1 minute ago", "2 hours ago", "16 days ago"])
+
+
 class Install(Base):
     def setUp(self):
         super().setUp()
@@ -324,7 +368,7 @@ class Install(Base):
         with open(self.file) as fh:
             now = json.load(fh)
         self.assertEqual({e: g[-1]["matcher"] for e, g in now["hooks"].items() if e != "Stop"},
-                         {"PreToolUse": "Edit|Write|NotebookEdit|Bash", "PostToolUse": "Bash", "PostToolUseFailure": "Bash"})
+                         {"SessionStart": "startup|resume|clear|compact", "PreToolUse": "Edit|Write|NotebookEdit|Bash", "PostToolUse": "Bash", "PostToolUseFailure": "Bash"})
         self.assertEqual(now["hooks"]["PreToolUse"][0], mine["hooks"]["PreToolUse"][0])
         self.assertEqual(now["hooks"]["PreToolUse"][1]["hooks"][0]["command"], "'/opt/my tools/radar' hook")
         self.assertEqual(os.stat(self.file).st_mode & 0o777, 0o600)

@@ -21,6 +21,7 @@ before anything is merged, which files will conflict, which are risky, and a mer
 - `model.py`: shared dataclasses. `scan.py`: glue (`scan` reads git, `assemble` is pure).
 - `hook.py`: `radar hook`, run by Claude Code around Edit/Write/Bash. `hunks.py` (half-open line spans, pure) and
   `shellwrites.py` (which files a command writes, pure) feed it; `hookinstall.py` edits the settings file.
+- `briefing.py`: the text an agent gets at session start.
 - `rules/`, `connectors/`: plugin interfaces, intentionally empty.
 - `herdr/mods/conflict-radar/`: Herdr panel (`logic.js` pure and tested, `main.js` the view); install with `scripts/install-herdr.sh`.
 

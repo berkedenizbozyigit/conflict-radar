@@ -10,6 +10,7 @@ import time
 
 USAGE = 64
 EVENTS = {
+    "SessionStart": "startup|resume|clear|compact",
     "PreToolUse": "Edit|Write|NotebookEdit|Bash",
     "PostToolUse": "Bash",
     "PostToolUseFailure": "Bash",  # `sed -i ... && npm test` fails after the file was written

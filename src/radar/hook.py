@@ -1,6 +1,6 @@
 """`radar hook`: tell a coding agent about an overlap while it can still change course.
 
-Claude Code runs this around every Edit, Write, NotebookEdit and Bash call (JSON on stdin):
+Claude Code runs this when a session starts (who else is changing what, see briefing.py) and around every Edit, Write, NotebookEdit and Bash call (JSON on stdin):
 
   PreToolUse, file tools   the target lines were changed in another worktree: hold once, give the
                            facts; sent again, let it through and repeat the facts next to the result
@@ -523,9 +523,28 @@ def _unreadable(event: dict, repo: Repo, note: dict) -> dict | None:
                  + "; ".join(f"worktree {n} ({e})" for n, e in new[:MAX_LISTED]) + ". Overlaps with it are unknown.")
 
 
+def session_start(event: dict, note: dict) -> dict | None:
+    cwd = os.path.realpath(event.get("cwd") or os.getcwd())
+    repo = open_repo(cwd)
+    if not repo:
+        return None
+    from radar import briefing  # a whole scan: not loaded for the calls around every edit
+    from radar.scan import scan
+    report = scan(cwd)
+    note.update(worktree=repo.me.name, open=sum(bool(w.files) and not w.finished for w in report.worktrees))
+    heads = sorted({w.head for w in report.worktrees if w.head})
+    r = git.run(["log", "--no-walk=unsorted", "--format=%H %ct", *heads], repo.me.path)
+    commit = dict(l.split(" ") for l in r.out.splitlines()) if r.ok else {}
+    active = {w.name: briefing.last_active(w, int(commit.get(w.head, 0))) for w in report.worktrees}
+    text = briefing.text(report, repo.me.path, active)
+    return _emit(event, additionalContext=text) if text else None
+
+
 def handle(event: dict) -> dict | None:
     kind, tool = event.get("hook_event_name"), event.get("tool_name")
-    if kind == "PreToolUse" and tool in FILE_TOOLS:
+    if kind == "SessionStart":
+        fn = session_start
+    elif kind == "PreToolUse" and tool in FILE_TOOLS:
         fn = pre_file
     elif kind == "PreToolUse" and tool == "Bash":
         fn = pre_bash

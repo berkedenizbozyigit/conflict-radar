@@ -101,6 +101,9 @@ radar hook uninstall
 scripts/try-hook.sh     # or try it first in a throwaway repo, your settings untouched
 ```
 
+- **Session start**: the agent gets a short list of the other worktrees with open work, the files they
+  changed and how long ago, plus conflicts its own worktree already has. Nothing is added when no one
+  else has open work.
 - **Edit, Write, NotebookEdit**: when the lines it is about to change were also changed in another
   worktree (committed or not), the call is held once with the facts. The same edit sent again goes
   through. An edit to other lines of such a file is not held; the agent gets one short note.

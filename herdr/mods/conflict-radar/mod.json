@@ -1,5 +1,6 @@
 {
-  "place": "none",
+  "place": "right",
+  "size": 320,
   "palette": [
     { "title": "Conflict radar: refresh", "command": "conflict-radar.refresh", "words": "radar conflicts worktrees agents" }
   ]

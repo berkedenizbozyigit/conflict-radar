@@ -22,11 +22,10 @@ counts, the files with both worktrees, and the order to merge in.
 
 ## Built from
 
-- The mod: `herdr/mods/conflict-radar/` in this repository (`mod.json`, `main.js`, `logic.js`).
-- The `radar` command: `uv tool install git+https://github.com/berkedenizbozyigit/conflict-radar`
-- Clone the repository and run `scripts/install-herdr.sh`. It copies the mod to `~/.config/herdr-app/mods/conflict-radar`
-  and runs `herdr-app check`.
-- Add this block to the panel column of your own layout, never to a layout that ships with Herdr:
+- The mod: `mods/conflict-radar/` next to this file (`mod.json`, `main.js`, `logic.js`).
+- The `radar` command, which the mod runs: `uv tool install git+https://github.com/berkedenizbozyigit/conflict-radar`
+- `mod.json` has `"place": "right"`: Herdr docks the panel on the right the first time it sees the mod.
+- To put it somewhere else, use this block in your own layout, never in one that ships with Herdr:
 
 ```json
 { "id": "conflict-radar", "type": "block", "size": { "px": 260 }, "min": 120, "content": { "mod": "conflict-radar" } }
@@ -37,11 +36,12 @@ counts, the files with both worktrees, and the order to merge in.
 - Needs git 2.38 or newer and `radar` in `~/.local/bin`.
 - Notify starts a turn in that agent, on your account. It costs tokens.
 - It compares text. Two changes that merge cleanly can still break each other.
-- The mod is copied, not linked: Herdr does not hot-reload a linked mod. Run the script again after an update.
+- The mod is copied, not linked: Herdr does not hot-reload a linked mod. Copy it again after an update.
+- Herdr docks a mod only the first time it sees the folder. If the panel was removed, add the block above.
 
 ## Done when
 
 - `herdr-app check` passes.
 - In a repository with two worktrees that changed the same lines, the panel shows 1 conflict and names both.
-  `tests/make_fixture.sh` builds such a repository in `/tmp/radar-demo`.
+  `tests/make_fixture.sh` in the repository builds such a repository in `/tmp/radar-demo`.
 - In a folder that is not a git repository, the panel shows a calm message and no error.

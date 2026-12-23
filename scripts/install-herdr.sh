@@ -25,3 +25,7 @@ cp "$src/main.js" "$dest/"
 echo "installed: $dest"
 
 "$herdr" check "$dest"
+
+command -v radar >/dev/null 2>&1 || [ -x "$HOME/.local/bin/radar" ] ||
+  echo "install-herdr: the panel needs radar: uv tool install git+https://github.com/berkedenizbozyigit/conflict-radar" >&2
+echo "The panel appears on the right of the Herdr window the first time. Not there? See docs/herdr-panel.md"

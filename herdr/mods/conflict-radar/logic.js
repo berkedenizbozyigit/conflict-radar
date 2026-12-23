@@ -1,7 +1,7 @@
 // Pure helpers for the panel: no "herdr" import, so node --test can load them.
 // The input is `radar --json` (schema_version 1, see src/radar/report.py).
 
-export const SETUP_COMMAND = "uv tool install --editable <path to conflict-radar>";
+export const SETUP_COMMAND = "uv tool install git+https://github.com/berkedenizbozyigit/conflict-radar";
 const QUIET = "No parallel agents to watch here.";
 const SEVERITY = { conflict: 3, unknown: 2, risk: 1, safe: 0 };
 
